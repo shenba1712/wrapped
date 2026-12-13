@@ -1,0 +1,7 @@
+# Generated pages and data hold colleagues' names and stats
+out/
+data/
+config.json
+stats_*.json
+__pycache__/
+.idea/

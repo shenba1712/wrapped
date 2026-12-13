@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wrapped share card</title>
+<meta name="claude:search" content="A share card maker for a developer's year in review. Draws the year as one merged merge request or pull request, with a 24-hour commit clock and a fixed list of safe stats, in phone story size, with a switch for your first name, and saves it as an image.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light dark;--or:#fc6d26;--pl:#2b1a4a;--ye:#fca326;--bg:light-dark(#ffffff,#17111f);--ink:light-dark(#1d1428,#f4eefb);--soft:light-dark(#f4effa,#241a33);--mute:light-dark(#5d5270,#b9adc9)}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+.in{max-width:1100px;margin:0 auto;padding:clamp(24px,5vw,56px) max(5vw,16px)}
+h1{font:800 clamp(32px,5vw,52px)/1.05 Inter,system-ui,sans-serif;margin:0 0 8px}
+.lede{color:var(--mute);margin:0 0 24px;max-width:60ch}
+.wrap{display:grid;gap:32px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:860px){.wrap{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
+.preview{background:var(--soft);border-radius:18px;padding:16px;display:grid;place-items:center;min-height:320px}
+.preview img{max-width:100%;max-height:78vh;border-radius:8px;box-shadow:0 8px 30px rgb(0 0 0 / .2)}
+fieldset{border:0;padding:0;margin:0 0 20px}
+legend{font-weight:600;margin-bottom:8px}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+button,.save{font:600 16px Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;cursor:pointer;border:2px solid var(--pl);background:transparent;color:var(--ink)}
+button[aria-pressed=true]{background:var(--pl);color:#fff}
+button:focus-visible,.save:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.save{display:inline-flex;align-items:center;background:var(--or);border-color:var(--or);color:#1d0f05;text-decoration:none}
+.note{color:var(--mute);font-size:14px}
+ul.shown{margin:8px 0 0;padding-left:20px}
+@media (prefers-color-scheme:dark){button{border-color:#6d55a0}button[aria-pressed=true]{background:#6d55a0}}
+</style>
+</head>
+<body>
+<div class="in">
+  <h1>Share your year</h1>
+  <p class="lede">A card built only from safe numbers: no ticket keys, no <span id="lede-word"></span> titles, no colleagues. Check what's in it, save the image.</p>
+  <div class="wrap">
+    <div class="preview"><img id="out" alt=""></div>
+    <div>
+      <fieldset><legend>Name</legend><div class="seg">
+        <button id="name" aria-pressed="true">Show my first name</button>
+      </div></fieldset>
+      <button class="save" id="save">Save image</button>
+      <p class="note" id="saved" aria-live="polite">If saving is blocked here, right-click or long-press the card and save it.</p>
+      <h2 style="font-size:18px;margin:24px 0 0">What's in this image</h2>
+      <ul class="shown" id="shown"></ul>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+/* Allow-list: the only values a card may show. Each comes from stats_me.json, stats_agents.json or stats_meetings_docs.json. */
+const DATA = {/* filled by make_share.mjs */};
+const {YEAR, REQUEST_WORD, REQUEST_SIGN, NAME, PERSONA, TITLE, ADDED, REMOVED, HOURS, PEAK, LABELS} = DATA;
+const [W, H] = [1080, 1920]; // phone story size; the 8 labels fit
+const S = {bg: '#fc6d26', card: '#fff7f0', ink: '#1d1428', accent: '#2b1a4a', pill: '#2b1a4a', pillInk: '#fca326', faint: '#7a3a12', bar: '#7a3a12', peak: '#2b1a4a'};
+const state = {name: true};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('lede-word').textContent = REQUEST_WORD;
+const MONO = '"JetBrains Mono", ui-monospace, Menlo, monospace';
+const SANS = 'Inter, system-ui, sans-serif';
+
+function wrap(g, text, maxW) {
+  const out = []; let line = '';
+  for (const w of text.split(' ')) {
+    const t = line ? line + ' ' + w : w;
+    if (g.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t;
+  }
+  return [...out, line];
+}
+
+function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+
+function clock(g, cx, cy, r) {
+  const r0 = r * 0.42, max = Math.max(...Object.values(HOURS));
+  g.lineCap = 'round';
+  for (let h = 0; h < 24; h++) {
+    const a = h / 24 * 2 * Math.PI - Math.PI / 2, len = r * 0.04 + (r - r0) * (HOURS[h] || 0) / max;
+    g.strokeStyle = h === PEAK ? S.peak : S.bar; g.lineWidth = r * 0.07;
+    g.beginPath(); g.moveTo(cx + r0 * Math.cos(a), cy + r0 * Math.sin(a));
+    g.lineTo(cx + (r0 + len) * Math.cos(a), cy + (r0 + len) * Math.sin(a)); g.stroke();
+  }
+  g.fillStyle = S.ink; g.textAlign = 'center';
+  g.font = `800 ${r * 0.2}px ${MONO}`; g.fillText(`${PEAK}:00`, cx, cy + r * 0.04);
+  g.font = `400 ${r * 0.075}px ${SANS}`; g.fillStyle = S.faint; g.fillText('peak commit hour', cx, cy + r * 0.16);
+}
+
+function chips(g, list, x, y, maxW, u) {
+  g.font = `600 ${u * 1.5}px ${SANS}`; g.textAlign = 'left';
+  const h = u * 3.2, pad = u * 1.3, gap = u * 0.9;
+  let cx = x, cy = y;
+  for (const t of list) {
+    const w = g.measureText(t).width + pad * 2;
+    if (cx + w > x + maxW && cx > x) { cx = x; cy += h + gap; }
+    g.strokeStyle = S.faint; g.lineWidth = Math.max(2, u * 0.14); rr(g, cx, cy, w, h, h / 2); g.stroke();
+    g.fillStyle = S.ink; g.fillText(t, cx + pad, cy + h * 0.64);
+    cx += w + gap;
+  }
+  return cy + h;
+}
+
+function header(g, x, y, w, u) {
+  g.font = `800 ${u * 1.3}px ${SANS}`; g.textAlign = 'left';
+  const pw = g.measureText('MERGED').width + u * 2.4, ph = u * 2.8;
+  g.fillStyle = S.pill; rr(g, x, y, pw, ph, ph / 2); g.fill();
+  g.fillStyle = S.pillInk; g.fillText('MERGED', x + u * 1.2, y + ph * 0.66);
+  g.fillStyle = S.faint; g.font = `600 ${u * 1.3}px ${MONO}`;
+  g.fillText(`${REQUEST_SIGN}${YEAR}`, x + pw + u * 1.2, y + ph * 0.66);
+  if (state.name) { g.textAlign = 'right'; g.fillText(NAME, x + w, y + ph * 0.66); }
+  return y + ph;
+}
+
+function body(g, x, y, w, u, titleSize) {
+  g.fillStyle = S.ink; g.textAlign = 'left'; g.font = `800 ${titleSize}px ${MONO}`;
+  for (const line of wrap(g, TITLE, w)) { y += titleSize * 1.25; g.fillText(line, x, y); }
+  y += u * 3.2;
+  g.font = `700 ${u * 2.2}px ${MONO}`; g.fillStyle = S.accent; g.fillText(ADDED, x, y);
+  let px = x + g.measureText(ADDED).width + u * 1.4;
+  g.fillStyle = S.faint; g.fillText(REMOVED, px, y);
+  px += g.measureText(REMOVED).width + u * 1.4;
+  g.font = `400 ${u * 1.4}px ${SANS}`; g.fillText('lines this year', px, y);
+  return y;
+}
+
+function draw() {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = S.bg; g.fillRect(0, 0, W, H);
+  const m = W * 0.06, x = m * 2, w = W - 4 * m, u = 22;
+  g.fillStyle = S.card; rr(g, m, m, W - 2 * m, H - 2 * m, 28); g.fill();
+  let y = header(g, x, m * 2, w, u);
+  y = body(g, x, y + u * 1.5, w, u, u * 2.4);
+  const r = w * 0.3, cy = y + u * 2.5 + r;
+  clock(g, W / 2, cy, r);
+  y = cy + r + u * 4;
+  g.fillStyle = S.accent; g.font = `800 ${u * 3.4}px ${SANS}`; g.textAlign = 'center'; g.fillText(PERSONA, W / 2, y);
+  const bottom = chips(g, LABELS, x, y + u * 3, w, u);
+  if (bottom > H - m * 1.5) console.warn('share card: labels overflow', bottom, H - m * 1.5);
+  return c;
+}
+
+function render() {
+  const c = draw(), url = c.toDataURL('image/png'), img = $('out');
+  img.src = url;
+  img.alt = `Share card: ${TITLE}, ${ADDED} and ${REMOVED} lines, peak commit hour ${PEAK}:00, ${PERSONA}, ` + LABELS.join(', ') + '.';
+  $('shown').innerHTML = [`Your year as one commit: "${TITLE}"`, `Lines: ${ADDED} / ${REMOVED}`, `Commits by hour of day, peak ${PEAK}:00`,
+    `Persona: ${PERSONA}`, state.name ? `Your first name: ${NAME}` : 'No name', ...LABELS]
+    .map(t => `<li>${esc(t)}</li>`).join('') + `<li>Never shown: ticket keys, ${REQUEST_WORD} titles, commit messages, colleagues, calendar titles.</li>`;
+}
+
+$('name').addEventListener('click', e => {
+  state.name = !state.name; e.currentTarget.setAttribute('aria-pressed', state.name); render();
+});
+
+/* Save: through the viewer's downloads permission in claude.ai, else a plain download link */
+let downloads = null;
+if (window.claude) claude.use('downloads').then(d => { downloads = d; }, () => {});
+const SAVE_ERRORS = {declined: 'Not saved.', rate_limited: 'Busy, try again in a moment.'};
+$('save').addEventListener('click', () => draw().toBlob(async blob => {
+  const filename = `wrapped-${YEAR}.png`;
+  if (!downloads) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    return;
+  }
+  try { await downloads.save({filename, data: blob}); $('saved').textContent = 'Saved.'; }
+  catch (e) { $('saved').textContent = SAVE_ERRORS[e.code] || 'Saving is not available here: right-click or long-press the card and save it.'; }
+}, 'image/png'));
+
+render();
+}
+</script>
+</body>
+</html>
