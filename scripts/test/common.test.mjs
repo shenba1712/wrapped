@@ -263,23 +263,12 @@ test('stats files are private too', async () => {
   assert.equal(statSync('stats_t.json').mode & 0o777, 0o600);
 });
 
-test('isReview and teamOf read shared-shape fields', async () => {
-  const { isReview, teamOf } = await loadCommon({ type: 'gitlab' }, {
-    bots: ['ci_user'],
-    teams: [{ id: 'alpha', projects: ['ABC'], members: ['ann'] }, { id: 'beta', projects: ['XYZ'], members: ['bob'] }],
-    home_by_username: { cy: 'beta' },
-  });
+test('isReview reads shared-shape fields', async () => {
+  const { isReview } = await loadCommon({ type: 'gitlab' }, { bots: ['ci_user'] });
   assert.equal(isReview({ who: 'bob', kind: 'comment' }, 'ann'), true);
   assert.equal(isReview({ who: 'bob', kind: 'request_changes' }, 'ann'), true);
   assert.equal(isReview({ who: 'ann', kind: 'comment' }, 'ann'), false); // the author
   assert.equal(isReview({ who: 'ci_user', kind: 'approve' }, 'ann'), false); // a bot
   assert.equal(isReview({ who: 'bob', kind: 'push' }, 'ann'), false);
   assert.equal(isReview({ who: 'bob', kind: 'reset' }, 'ann'), false);
-
-  const change = (title, branch, username) => ({ title, branch, author: { username } });
-  assert.equal(teamOf(change('XYZ-7 a thing', 'x', 'ann')), 'beta'); // ticket in the title
-  assert.equal(teamOf(change('a thing', 'feature/XYZ-7', 'ann')), 'beta'); // ticket in the branch
-  assert.equal(teamOf(change('a thing', 'x', 'cy')), 'beta'); // home team from the config
-  assert.equal(teamOf(change('a thing', null, 'ann')), 'alpha'); // the author's only team
-  assert.equal(teamOf(change('a thing', 'x', 'dee')), null);
 });

@@ -10,7 +10,7 @@ const folder = mkdtempSync(join(tmpdir(), 'wrapped-gitlab-test-'));
 writeFileSync(join(folder, 'config.json'),
   JSON.stringify({ year: 2026, until: '2026-12-13', me: { username: 'me', id: 1, emails: ['me@work.com'] } }));
 process.chdir(folder);
-const { toChange, toTeamChange, toReviewed, toDiff, activityTimes, fetchMine, fetchTeam } =
+const { toChange, toReviewed, toDiff, activityTimes, otherCommitEmails, fetchMine } =
   await import('../sites/gitlab.mjs');
 
 const user = (username, name = username) => ({ username, name });
@@ -89,16 +89,6 @@ test('a change keeps only shared-shape fields; only own non-merge commits are mi
   assert.ok(!JSON.stringify(change).includes('@work.com'));
 });
 
-test('a team change counts comments from the MR and keeps no note text', () => {
-  const notes = [note(false, null), note(true, 'reset approvals from @bob by pushing to the branch')];
-  const change = toTeamChange(mr(), { notes, size: { add: 5, rem: 6, files: 1 } });
-  assert.equal(change.comments, 2);
-  assert.deepEqual(change.size, { add: 5, rem: 6, files: 1 });
-  assert.deepEqual(change.activity.map(entry => [entry.kind, entry.who]), [['comment', 'ann'], ['reset', 'bob']]);
-  assert.deepEqual(Object.keys(change).sort(), ['activity', 'author', 'branch', 'comments', 'created', 'id',
-    'merged', 'repo', 'repo_path', 'size', 'title']);
-});
-
 test('reviewed: asked MRs and MRs known only from events, own MRs left out, text only on comments', () => {
   const asked = mr({ project_id: 8, iid: 5, author: user('ann', 'Ann A') });
   const ownMr = mr({ project_id: 9, iid: 1 });
@@ -126,6 +116,15 @@ test('reviewed: asked MRs and MRs known only from events, own MRs left out, text
   ]);
 });
 
+test('commit emails on own MRs that config.json lacks are listed, most commits first; merges and own emails skipped', () => {
+  const commit = (author_email, parents = 1) => ({ author_email, parent_ids: Array(parents).fill('p') });
+  const commitLists = [
+    [commit('Me@Work.com'), commit('me@home.com'), commit('ann@work.com', 2)],
+    [commit('me@home.com'), commit('ann@work.com')],
+  ];
+  assert.deepEqual(otherCommitEmails(commitLists), [['me@home.com', 2], ['ann@work.com', 1]]);
+});
+
 test('diff: the patch is null only when GitLab left it out as too large', () => {
   const files = [
     { new_path: 'a.ts', diff: '+x\n', new_file: true, deleted_file: false, too_large: false },
@@ -146,7 +145,7 @@ test('activity times are every event time, whatever the kind', () => {
 test('two projects with the same short name stay two repos by repo_path', () => {
   const first = mr({ project_id: 1, references: { full: 'group-a/my-repo!3' } });
   const second = mr({ project_id: 2, references: { full: 'group-b/sub/my-repo!3' } });
-  const changes = [first, second].map(raw => toTeamChange(raw, { notes: [], size: { add: 0, rem: 0, files: 0 } }));
+  const changes = [first, second].map(raw => toChange(raw, emptyDetails));
   assert.deepEqual(changes.map(change => change.repo), ['my-repo', 'my-repo']);
   assert.deepEqual(changes.map(change => change.repo_path), ['group-a/my-repo', 'group-b/sub/my-repo']);
 });
@@ -187,14 +186,14 @@ const json = (body, headers = {}) => new Response(JSON.stringify(body), { status
 test('lists are read page by page until X-Next-Page is empty', async () => {
   let result;
   const urls = await withSite(({ pathname, searchParams }) => {
-    if (pathname.endsWith('/merge_requests')) {
+    if (pathname.endsWith('/merge_requests') && searchParams.has('author_username')) {
       return searchParams.get('page') === '1'
         ? json([mr({ iid: 1 })], { 'X-Next-Page': '2' }) : json([mr({ iid: 2 })], { 'X-Next-Page': '' });
     }
     return json([]);
-  }, async () => { result = await fetchTeam(['ann']); });
-  assert.deepEqual(result.changes.map(change => change.id), ['7!1', '7!2']);
-  const listUrls = urls.filter(url => url.includes('/merge_requests?'));
+  }, async () => { result = await fetchMine(); });
+  assert.deepEqual(result.authored.map(change => change.id), ['7!1', '7!2']);
+  const listUrls = urls.filter(url => url.includes('/merge_requests?') && url.includes('author_username'));
   const listPages = listUrls.map(url => new URL(url).searchParams.get('page'));
   assert.deepEqual(listPages, ['1', '2']);
 });
@@ -231,5 +230,6 @@ test('an MR whose diffs the token cannot see (404) is left out and counted; the 
   assert.deepEqual(urls.filter(url => url.includes('/repository/commits/')).map(url => new URL(url).pathname),
     ['/api/v4/projects/7/repository/commits/own/diff']);
   assert.deepEqual(result.diffs, { own: [{ path: 'a.ts', patch: '+x\n', added: false, deleted: false }] });
-  assert.deepEqual(logged, ["Skipped 1 requests the token can't see (403 or 404)."]);
+  assert.deepEqual(logged, ["Skipped 1 requests the token can't see (403 or 404).",
+    'Commit emails on your MRs not in config.json: ann@work.com (1)']);
 });

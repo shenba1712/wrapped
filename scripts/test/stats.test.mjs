@@ -7,11 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const SCRIPTS = ['stats_me', 'stats_team', 'scan_agents', 'stats_jira', 'stats_meetings_docs'];
+const SCRIPTS = ['stats_me', 'scan_agents', 'stats_jira', 'stats_meetings_docs'];
 
 const CONFIG = {
   year: 2026, until: '2026-12-13', tz: 'Europe/Berlin', me: { username: 'me', emails: [] },
-  teams: [{ id: 'alpha', label: 'ALPHA', name: 'Alpha Team', projects: ['ABC'], members: ['ann', 'bob'] }],
 };
 
 /** A work folder with config.json and data/<name>.json for each entry of dataByName. */
@@ -40,7 +39,6 @@ const readStats = (folder, name) => JSON.parse(readFileSync(join(folder, `stats_
 test('every stats script exits 0 on empty data: counts 0, medians null', () => {
   const folder = workFolder({
     mine: { authored: [], reviewed: [], activity_times: [], diffs: {} },
-    team: { changes: [] },
     jira: [],
     jira_status_categories: {},
   });
@@ -54,30 +52,26 @@ test('every stats script exits 0 on empty data: counts 0, medians null', () => {
   assert.deepEqual([me.commits.per_mr_median, me.mr_size.median, me.review_of_mine.first_wait_h_median,
     me.reviews_done.speed.median_h, me.reviews_done.first_event, me.diff.repos_per_active_day[0]],
   [null, null, null, null, null, null]);
+  assert.deepEqual([me.months, me.commits.milestones], [{}, []]);
 
-  const alpha = stats('team').alpha;
-  assert.deepEqual([alpha.mrs, alpha.merged, alpha.repos, alpha.how.reviews], [0, 0, 0, 0]);
-  assert.deepEqual(
-    [alpha.how.first_review_wait_h, alpha.how.size_median, alpha.facts.longest_lived, alpha.odd.biggest_merged],
-    [null, null, null, null]);
-
-  assert.deepEqual([stats('agents').sessions, stats('agents').typed_prompts], [0, 0]);
+  assert.deepEqual([stats('agents').sessions, stats('agents').typed_prompts, stats('agents').by_month], [0, 0, {}]);
 
   const { jira } = stats('jira');
   assert.deepEqual([jira.tickets, jira.done, jira.busiest_created_day, jira.first, jira.latest, jira.oldest_open],
     [0, 0, [null, 0], null, null, null]);
 });
 
-// What a GitHub run can produce: a closed change, no branch, a deleted user, a review known only from its
-// actions, a comment with empty text, a diff GitHub left out, a team member with no changes.
-test('edge data from a site run: stats_me and stats_team exit 0 and read it', () => {
-  const ghost = { username: 'ghost', name: 'ghost' };
-  const change = (id, overrides) => ({
-    id, repo: 'repo', repo_path: 'org/repo', number: 1, title: `ABC-1 ${id}`, branch: 'ABC-1',
-    author: { username: 'me', name: 'Me' }, state: 'merged', created: '2026-03-02T09:00:00Z',
-    merged: '2026-03-03T09:00:00Z', size: { add: 5, rem: 1, files: 1 }, commits: [], activity: [], pipelines: [],
-    reactions: [], ...overrides,
-  });
+const ghost = { username: 'ghost', name: 'ghost' };
+const change = (id, overrides) => ({
+  id, repo: 'repo', repo_path: 'org/repo', number: 1, title: `ABC-1 ${id}`, branch: 'ABC-1',
+  author: { username: 'me', name: 'Me' }, state: 'merged', created: '2026-03-02T09:00:00Z',
+  merged: '2026-03-03T09:00:00Z', size: { add: 5, rem: 1, files: 1 }, commits: [], activity: [], pipelines: [],
+  reactions: [], ...overrides,
+});
+
+// What a real run can produce: a closed change, no branch, a deleted user, a review known only from its
+// actions, a comment with empty text, a diff the site left out.
+test('edge data from a real run: stats_me exits 0 and reads it', () => {
   const merged = change('org/repo#1', {
     commits: [{ sha: 'aaa', at: '2026-03-02T08:00:00Z', title: 'feat: x', mine: true }],
     activity: [
@@ -96,25 +90,153 @@ test('edge data from a site run: stats_me and stats_team exit 0 and read it', ()
       authored: [merged, closed], reviewed: [reviewedOnlyFromActions], activity_times: ['2026-03-02T08:00:00Z'],
       diffs: { aaa: [{ path: 'big.ts', patch: null, added: false, deleted: false }] },
     },
-    team: {
-      changes: [
-        { id: 'org/repo#3', repo: 'repo', repo_path: 'org/repo', title: 'ABC-2 bob', branch: 'ABC-2',
-          author: { username: 'bob', name: 'Bob' }, created: '2026-03-02T09:00:00Z', merged: '2026-03-04T09:00:00Z',
-          comments: 1, size: { add: 3, rem: 0, files: 1 }, activity: [] },
-        { id: 'org/repo#4', repo: 'repo', repo_path: 'org/repo', title: 'ABC-3 gone', branch: null, author: ghost,
-          created: '2026-03-02T09:00:00Z', merged: null, comments: 0, size: { add: 1, rem: 1, files: 1 },
-          activity: [{ who: 'ghost', name: null, at: '2026-03-02T10:00:00Z', kind: 'approve' }] },
-      ],
-    },
   });
-  runScripts(folder, ['stats_me', 'stats_team']);
+  runScripts(folder, ['stats_me']);
 
   const me = readStats(folder, 'me');
   assert.deepEqual([me.mrs.opened, me.mrs.merged, me.ci.pipelines], [2, 1, 1]); // the closed change is not merged
   assert.equal(me.diff.too_large_files, 1);
   assert.deepEqual([me.reviews_done.mrs, me.reviews_done.comments, me.reviews_done.comment_chars_mean], [1, 1, 0]);
+  assert.deepEqual(Object.keys(me.months), ['03']);
+  assert.deepEqual([me.months['03'].commits, me.months['03'].mrs_opened], [me.commits.total, me.mrs.opened]);
+  assert.equal(me.months['03'].review_first_response_median_h, null); // the one review was not asked for
+});
 
-  const alpha = readStats(folder, 'team').alpha;
-  assert.deepEqual([alpha.mrs, alpha.merged, alpha.members], [2, 1, ['ann', 'bob']]); // ann has no changes
-  assert.deepEqual(Object.keys(alpha.mrs_by_author).sort(), ['Bob', 'ghost']);
+const DAY_MS = 86_400_000;
+
+test('commit milestones are dated by the nth commit in time order, not data order', () => {
+  // 120 commits, one a day from 5 January, listed newest first; the 100th is on 14 April
+  const shas = Array.from({ length: 120 }, (_, index) => `sha${index}`);
+  const commits = shas.map((sha, index) => ({
+    sha, at: new Date(Date.UTC(2026, 0, 5, 10) + index * DAY_MS).toISOString(), title: 'feat: x', mine: true,
+  })).reverse();
+  const folder = workFolder({
+    mine: {
+      authored: [change('org/repo#1', { commits })], reviewed: [], activity_times: [],
+      diffs: Object.fromEntries(shas.map(sha => [sha, []])),
+    },
+  });
+  runScripts(folder, ['stats_me']);
+
+  assert.deepEqual(readStats(folder, 'me').commits.milestones, [[100, '2026-04-14']]);
+});
+
+// Months are in the config time zone: 22:30 UTC on 31 March is already 1 April in Berlin.
+test('stats_me months: commits, MRs, reviews and pipelines per month', () => {
+  const commit = (sha, at) => ({ sha, at, title: 'feat: x', mine: true });
+  const reviewed = (id, created, actions) => ({
+    id, author: { username: 'ann', name: 'Ann' }, created, asked: true,
+    actions: actions.map(([kind, at]) => ({ kind, at, text: 'ok' })),
+  });
+  const first = change('org/api#1', {
+    repo: 'api', title: 'feat A', created: '2026-01-10T09:00:00Z', merged: '2026-02-02T09:00:00Z',
+    size: { add: 100, rem: 20, files: 2 },
+    commits: [commit('a1', '2026-01-10T08:00:00Z'), commit('a2', '2026-01-10T09:00:00Z'),
+      commit('a3', '2026-01-11T08:00:00Z')],
+    pipelines: [{ status: 'failed', jobs: [] }, { status: 'success', jobs: [] }],
+  });
+  const second = change('org/web#2', {
+    repo: 'web', title: 'fix B', created: '2026-01-20T09:00:00Z', merged: '2026-01-21T09:00:00Z',
+    size: { add: 300, rem: 0, files: 1 }, commits: [commit('b1', '2026-03-31T22:30:00Z')],
+    pipelines: [{ status: 'failed', jobs: [] }],
+  });
+  const third = change('org/api#3', {
+    repo: 'api', title: 'chore C', state: 'opened', created: '2026-02-05T09:00:00Z', merged: null,
+    size: { add: 10, rem: 5, files: 1 },
+  });
+  const folder = workFolder({
+    mine: {
+      authored: [first, second, third],
+      reviewed: [
+        reviewed('org/x#1', '2026-02-01T09:00:00Z',
+          [['comment', '2026-02-01T11:00:00Z'], ['approve', '2026-03-01T09:00:00Z']]),
+        reviewed('org/x#2', '2026-02-10T09:00:00Z', [['comment', '2026-02-10T15:00:00Z']]),
+        reviewed('org/x#3', '2026-03-02T09:00:00Z', [['comment', '2026-03-02T10:30:00Z']]),
+      ],
+      activity_times: ['2026-01-10T08:00:00Z', '2026-01-10T15:00:00Z', '2026-01-11T08:00:00Z', '2026-02-05T09:00:00Z',
+        '2026-03-31T22:30:00Z'],
+      diffs: { a1: [], a2: [], a3: [], b1: [] },
+    },
+  });
+  runScripts(folder, ['stats_me']);
+
+  const { months } = readStats(folder, 'me');
+  assert.deepEqual(Object.keys(months), ['01', '02', '03', '04']);
+  const { commits, mrs } = readStats(folder, 'me');
+  const sumOf = key => Object.values(months).reduce((total, month) => total + month[key], 0);
+  assert.deepEqual([sumOf('commits'), sumOf('mrs_opened')], [commits.total, mrs.opened]);
+  const noMrs = { mrs_opened: 0, mrs_merged: 0, first_mr_in_repo: [], biggest_mr: null };
+  assert.deepEqual(months, {
+    '01': {
+      commits: 3, active_days: 2, busiest_day: ['2026-01-10', 2], mrs_opened: 2, mrs_merged: 1,
+      first_mr_in_repo: ['api', 'web'], biggest_mr: [300, 'fix B'],
+      reviews_done: 0, review_first_response_median_h: null, failed_pipelines: 2,
+    },
+    '02': { // api is not a first again; A merged here; the review of x#1 counts here and in March
+      commits: 0, active_days: 1, busiest_day: null, mrs_opened: 1, mrs_merged: 1,
+      first_mr_in_repo: [], biggest_mr: [15, 'chore C'],
+      reviews_done: 2, review_first_response_median_h: 4, failed_pipelines: 0,
+    },
+    '03': {
+      commits: 0, active_days: 0, busiest_day: null, ...noMrs,
+      reviews_done: 2, review_first_response_median_h: 1.5, failed_pipelines: 0,
+    },
+    '04': {
+      commits: 1, active_days: 1, busiest_day: ['2026-04-01', 1], ...noMrs,
+      reviews_done: 0, review_first_response_median_h: null, failed_pipelines: 0,
+    },
+  });
+});
+
+test('scan_agents by_month: typed prompts and "why" words per month', () => {
+  const prompt = (uuid, timestamp, text) => JSON.stringify({
+    type: 'user', uuid, timestamp, sessionId: 's1', cwd: '/work/repo', message: { content: text },
+  });
+  const folder = workFolder({});
+  mkdirSync(join(folder, '.claude/projects/repo'), { recursive: true });
+  writeFileSync(join(folder, '.claude/projects/repo/s1.jsonl'), [
+    prompt('u1', '2026-03-10T10:00:00Z', 'Why is the build slow?'),
+    prompt('u2', '2026-03-11T10:00:00Z', 'fix the build'),
+    prompt('u3', '2026-03-11T11:00:00Z', `pasted ${'x'.repeat(400)}`), // pasted text is not a typed prompt
+    prompt('u4', '2026-03-31T22:30:00Z', 'ship it'), // 1 April in Berlin
+  ].join('\n'));
+  runScripts(folder, ['scan_agents']);
+
+  const stats = readStats(folder, 'agents');
+  assert.deepEqual(stats.by_month, { '03': { prompts: 2, why: 1 }, '04': { prompts: 1, why: 0 } });
+  assert.equal(stats.words.why, 1);
+});
+
+// MR size: the typical and average size, and the size the biggest quarter starts at (nearest rank)
+test('stats_me MR size: median, mean and upper quartile of merged MRs', () => {
+  const merged = (id, add) => change(id, {
+    created: '2026-01-10T09:00:00Z', merged: '2026-01-11T09:00:00Z', size: { add, rem: 0, files: 1 },
+  });
+  const folder = workFolder({ mine: {
+    authored: [merged('org/api#1', 100), merged('org/api#2', 200), merged('org/api#3', 300), merged('org/api#4', 1400)],
+    reviewed: [], activity_times: [], diffs: {} } });
+  runScripts(folder, ['stats_me']);
+  assert.deepEqual(readStats(folder, 'me').mr_size,
+    { median: 250, mean: 500, upper_quartile: 300, biggest: [1400, 'ABC-1 org/api#4'] });
+});
+
+// A chart folds its small bars into "N others", so the stats keep every repo and commit type, not a top few.
+test('stats_me lists lines added for every repo and every commit type', () => {
+  const repos = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7'];
+  const types = ['feat', 'fix', 'docs', 'test', 'chore', 'refactor', 'ci', 'perf', 'build', 'style', 'revert'];
+  const authored = repos.map((repo, index) => change(`org/${repo}#1`, {
+    repo, repo_path: `org/${repo}`,
+    commits: [{ sha: `s${index}`, at: '2026-03-02T08:00:00Z', title: `${types[index]}: x`, mine: true }],
+  }));
+  authored[0].commits.push(...types.slice(repos.length).map((type, index) => (
+    { sha: `t${index}`, at: '2026-03-02T08:00:00Z', title: `${type}: x`, mine: true })));
+  const diffs = Object.fromEntries(repos.map((repo, index) => [`s${index}`,
+    [{ path: 'a.ts', patch: '+x\n'.repeat(index + 1), added: false, deleted: false }]]));
+  types.slice(repos.length).forEach((type, index) => { diffs[`t${index}`] = []; });
+  const folder = workFolder({ mine: { authored, reviewed: [], activity_times: [], diffs } });
+  runScripts(folder, ['stats_me']);
+
+  const stats = readStats(folder, 'me');
+  assert.equal(stats.diff.added_by_repo.length, 7);
+  assert.equal(stats.commits.types.length, 11);
 });

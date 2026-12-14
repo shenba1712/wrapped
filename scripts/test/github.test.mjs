@@ -12,7 +12,7 @@ writeFileSync(join(folder, 'config.json'), JSON.stringify({
   year: 2026, until: '2026-12-13', site: { type: 'github' }, me: { username: 'me' },
 }));
 process.chdir(folder);
-const { toChange, toTeamChange, toReviewed, toDiff, activityTimes, fetchMine, fetchTeam } =
+const { toChange, toReviewed, toDiff, activityTimes, unlinkedCommitEmails, fetchMine } =
   await import('../sites/github.mjs');
 const { isBot } = await import('../common.mjs');
 
@@ -62,14 +62,6 @@ test('a PR becomes a change: kinds, pushes, size without lockfiles, pipelines, r
   assert.deepEqual([open.state, open.merged, open.size], ['open', null, { add: 0, rem: 0, files: 1 }]);
   assert.deepEqual(open.pipelines, [{ status: 'running', jobs: [] }]);
   assert.equal(open.commits[0].mine, true, 'logins ignore case');
-});
-
-test('a team change counts comments and keeps no text', () => {
-  const change = toTeamChange(MERGED_PR);
-  assert.equal(change.comments, 6);
-  assert.deepEqual(Object.keys(change).sort(), ['activity', 'author', 'branch', 'comments', 'created', 'id',
-    'merged', 'repo', 'repo_path', 'size', 'title']);
-  assert.ok(!/split|typo|rename/.test(JSON.stringify(change)));
 });
 
 test('people: null is ghost, a bot keeps "[bot]" and counts as a bot', () => {
@@ -207,44 +199,46 @@ test('a PR or review with more than one page: the fetch asks for the next pages 
   };
   let result;
   const calls = await withSite((url, body) => {
+    if (url.pathname.startsWith('/repos/')) return json({ files: [] });
     if (body.variables.id) return json({ data: { node: nextPageById[body.variables.id] } });
     return json(body.variables.searchText.includes(JANUARY) ? searchAnswer([pr]) : EMPTY_SEARCH);
-  }, async () => { result = await fetchTeam(['ann']); });
-  const pageCalls = calls.filter(([, body]) => body.variables.id);
+  }, async () => { result = await fetchMine(); });
+  const pageCalls = calls.filter(([, body]) => body?.variables.id);
   assert.deepEqual(pageCalls.map(([, body]) => body.variables),
     [{ id: 'PR_merged', after: 'FILES_1' }, { id: 'R_bob2', after: 'REVIEW_COMMENTS_1' }]);
   assert.match(pageCalls[0][1].query, /files\(first: 100, after: \$after\)/);
-  assert.deepEqual(result.changes.map(change => [change.size, change.comments]),
+  const commentsOf = change => change.activity.filter(entry => entry.kind === 'comment').length;
+  assert.deepEqual(result.authored.map(change => [change.size, commentsOf(change)]),
     [[{ add: 15, rem: 3, files: 3 }, 7]]);
 });
 
 test('a search stops the run when it returns fewer PRs than it counts, or answers with errors', async () => {
   // Every search answers alike, so no concurrent search goes on after the stop
-  const short = await stoppedRun(() => withSite(() => json(searchAnswer([MERGED_PR], 1001)), () => fetchTeam(['ann'])));
+  const short = await stoppedRun(() => withSite(() => json(searchAnswer([MERGED_PR], 1001)), () => fetchMine()));
   assert.match(short.join('\n'),
-    /search "is:pr author:ann created:2025-12-31\.\.2026-01-31 sort:created-asc" counts 1001.*more than 1,000 results/);
+    /search "is:pr author:me created:2025-12-31\.\.2026-01-31 sort:created-asc" counts 1001.*more than 1,000 results/);
 
   const failed = await stoppedRun(() => withSite(() => json({ data: null, errors: [{ message: 'Bad query' }] }),
-    () => fetchTeam(['ann'])));
+    () => fetchMine()));
   assert.match(failed.join('\n'), /Bad query/);
 
   // A denial that names no path can't be tied to a PR, so it stops the run too
   const unplaced = await stoppedRun(() => withSite(() => json({ data: null, errors: [
-    { type: 'FORBIDDEN', message: 'SSO required' }] }), () => fetchTeam(['ann'])));
+    { type: 'FORBIDDEN', message: 'SSO required' }] }), () => fetchMine()));
   assert.match(unplaced.join('\n'), /SSO required/);
 
   // A denial of the whole search, not of one PR in it, stops the run too
   const wholeSearch = await stoppedRun(() => withSite(() => json({ data: { search: null }, errors: [
-    { type: 'FORBIDDEN', path: ['search'], message: 'search not allowed' }] }), () => fetchTeam(['ann'])));
+    { type: 'FORBIDDEN', path: ['search'], message: 'search not allowed' }] }), () => fetchMine()));
   assert.match(wholeSearch.join('\n'), /search not allowed/);
 
   // A 403 on the search call itself (outside orSkip) stops the run with the site's message, not a stack trace
   const refused = await stoppedRun(() => withSite(() => new Response('{"message":"Resource not accessible"}',
-    { status: 403 }), () => fetchTeam(['ann'])));
-  assert.match(refused.join('\n'), /search "is:pr author:ann .*refused.*Resource not accessible/);
+    { status: 403 }), () => fetchMine()));
+  assert.match(refused.join('\n'), /search "is:pr author:me .*refused.*Resource not accessible/);
 
   // Under 1,000 results the cap is not the cause, so the message does not blame it
-  const changing = await stoppedRun(() => withSite(() => json(searchAnswer([MERGED_PR], 3)), () => fetchTeam(['ann'])));
+  const changing = await stoppedRun(() => withSite(() => json(searchAnswer([MERGED_PR], 3)), () => fetchMine()));
   assert.match(changing.join('\n'), /counts 3 PRs but returned 1\. Results changed while paging; run again\./);
   assert.doesNotMatch(changing.join('\n'), /1,000/);
 });
@@ -262,15 +256,16 @@ test('PRs GitHub denies (FORBIDDEN or NOT_FOUND, such as an org with SSO) are sk
   let result;
   try {
     await withSite((url, body) => {
+      if (url.pathname.startsWith('/repos/')) return json({ files: [] });
       if (body.variables.id) {
         return json({ data: { node: null }, errors: [{ type: 'NOT_FOUND', path: ['node'], message: 'gone' }] });
       }
       return json(body.variables.searchText.includes(JANUARY) ? firstPage : EMPTY_SEARCH);
-    }, async () => { result = await fetchTeam(['ann']); });
+    }, async () => { result = await fetchMine(); });
   } finally {
     console.log = realLog;
   }
-  assert.deepEqual(result.changes.map(change => change.id), ['octo-org/widgets#13']);
+  assert.deepEqual(result.authored.map(change => change.id), ['octo-org/widgets#13']);
   assert.deepEqual(logged, ["Skipped 2 PRs or commit diffs the token can't see (403, 404, FORBIDDEN or NOT_FOUND)."]);
 });
 
@@ -287,13 +282,13 @@ test('a spent GraphQL rate limit (200 with errors, no quota left) is a wait, the
     await withSite(() => (calls++ === 0
       ? json({ errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded' }] },
         { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 30) })
-      : json(EMPTY_SEARCH)), async () => { result = await fetchTeam(['ann']); });
+      : json(EMPTY_SEARCH)), async () => { result = await fetchMine(); });
   } finally {
     globalThis.setTimeout = realSetTimeout;
   }
   assert.equal(waitedMs.length, 1);
   assert.ok(waitedMs[0] > 25_000 && waitedMs[0] <= 31_000, `waited ${waitedMs[0]} ms`);
-  assert.deepEqual(result, { changes: [] });
+  assert.deepEqual(result, { authored: [], reviewed: [], activity_times: [], diffs: {} });
 });
 
 test('own fetch: pages commits and check runs, and a diff over its REST pages; diffs only of own non-merge commits',
@@ -342,3 +337,13 @@ test('own fetch: pages commits and check runs, and a diff over its REST pages; d
     assert.deepEqual(merged.commits.map(commit => commit.sha), ['own1', 'merge1', 'ann1', 'own3']);
     assert.deepEqual(merged.pipelines[0].jobs.map(job => job.name), ['lint', 'test', 'e2e']);
   });
+
+test('commit emails on own PRs that GitHub links to no account are listed, most commits first; merges skipped', () => {
+  const commit = (email, login, parents = 1) => ({ commit: { parents: { totalCount: parents }, author: { email, user: login ? { login } : null } } });
+  const pr = (...commits) => ({ commits: { nodes: commits } });
+  const prs = [
+    pr(commit('me@work.com', 'me'), commit('Me@Home.com', null), commit('old@box.com', null, 2)),
+    pr(commit('me@home.com', null), commit('ann@laptop.com', null)),
+  ];
+  assert.deepEqual(unlinkedCommitEmails(prs), [['me@home.com', 2], ['ann@laptop.com', 1]]);
+});
