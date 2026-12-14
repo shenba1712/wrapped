@@ -1,6 +1,6 @@
 ---
 name: wrapped
-description: Build a private "Wrapped" year-in-review from the runner's GitLab or GitHub, Jira, Confluence, Google Calendar and Claude Code activity. "wrapped" makes the runner's personal page and a share card, "wrapped team" a page for the teams they worked in this year, "wrapped nocode" a page from Jira, Confluence and Calendar only, for people who don't write code. Run only when the user asks.
+description: Build a private "Wrapped" year-in-review from the runner's GitLab or GitHub, Jira, Confluence, Google Calendar and Claude Code activity. "wrapped" makes the runner's personal page, with a boarding pass to share, "wrapped nocode" a page from Jira, Confluence and Calendar only, for people who don't write code. Run only when the user asks.
 ---
 
 # Wrapped (spike, not reviewed)
@@ -14,7 +14,7 @@ Tokens, set as environment variables:
 
 Not set: stop, and tell the runner how to set it in their shell and start again.
 
-## Setup (modes 1 and 2)
+## Setup (mode 1)
 
 Check `node --version` is 24 or newer. Missing or older: stop, and tell the runner to install Node 24 (for example with nvm).
 
@@ -24,34 +24,22 @@ Make a fresh private work folder outside this skill's folder (`mkdir -m 700`), n
    - GitLab: `curl -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" <site url>/api/v4/user` gives `id`, `username`, `email` and `commit_email`; `.../user/emails` gives the rest. Commits count as the runner's only when their author email is in this list.
    - GitHub: `curl -s -H "Authorization: Bearer $GITHUB_TOKEN" <api>/user` gives `login` and `name`. `<api>` is `https://api.github.com`, or `<site url>/api/v3` on Enterprise.
 2. Year: the current year unless the user names one. `until`: today, so data stops at the end of yesterday. Time zone: the user's own.
-3. Teams, from Jira sprints:
-   1. JQL `assignee = currentUser() AND sprint is not EMPTY AND updated >= <year>-01-01`, field `Sprint`. Group the tickets by each sprint's board.
-   2. Per board: `listJiraBoardSprints` (state all). Keep sprints whose `originBoardId` is this board and that ran in the year. Match on the board ID, never the sprint name: names vary, and boards list other boards' sprints.
-   3. Members: JQL `sprint in (<those ids>) AND assignee is not EMPTY`. A member has 3+ tickets. Page through every result; delegate the counting to a cheap agent when the list is long.
-   4. Team label: the sprint name before "Sprint" ("<Label> Sprint 12" gives <Label>). Jira projects: the project keys of the board's tickets.
-   5. Usernames on the site. GitLab: if the runner names a group, search its members first (`groups/<group>/members/all?query=<name>`), then `users?search=<name>`. GitHub: `search/users?q=<name>+in:fullname`. Accept one match only. Several or none: ask.
-   6. Home team: the board of the runner's latest sprint. For anyone in two teams, set `home_by_username`.
-   7. `names`: each member's Jira display name, keyed by username. Pages use these.
-4. Show the result and ask once: "Found these teams from your sprints: (list with boards, sprint range, members). Remove or add any? Add a team by its Jira project key. What is each team's full name?" The full name goes in `name`. List names that matched no account on the site. No sprints at all: ask which team.
 
-Optional config keys: `mr_size_band` (the MR size the runner aims for, default `[150, 400]`), `bots` (filled after the first fetch, see below).
+Optional config keys: `bots` (filled after the first fetch, see below), `names` (a display name per username, for example from Jira; without it pages use the name the site gives).
 
 `config.json`:
 ```json
 {"year": 2026, "until": "2026-12-12", "tz": "Europe/Berlin",
  "site": {"type": "gitlab", "url": "https://gitlab.com"},
  "me": {"username": "...", "id": 123, "first_name": "...", "emails": ["..."]},
- "bots": ["..."], "mr_size_band": [150, 400],
- "teams": [{"id": "<team id>", "label": "<label>", "name": "<team name>", "board": 123, "projects": ["<KEY>"], "members": ["username"]}],
- "home_by_username": {"username": "<team id>"},
- "names": {"username": "Jira Display Name"}}
+ "bots": ["..."], "names": {"username": "Display Name"}}
 ```
 
 `site.type` is `gitlab` or `github`. `site.url` is optional: leave it out on gitlab.com and github.com. On GitHub, `me` is `{"username": "<login>", "first_name": "..."}`: no `id`, no `emails`.
 
 ## Mode 1: personal page (`/wrapped`)
 
-1. `node <skill dir>/scripts/fetch.mjs me`. It saves once, at the end. Items the token can't read are skipped and counted in one printed line ("Skipped N ..."): keep that line for the footer.
+1. `node <skill dir>/scripts/fetch.mjs me`. It saves once, at the end. Items the token can't read are skipped and counted in one printed line ("Skipped N ..."): tell the runner that count in your summary. It also prints commit emails it can't match to the runner: on GitLab, emails on the runner's MRs that config.json lacks; on GitHub, emails on the runner's PRs that GitHub links to no account. Any that are the runner's own (an old or personal address): on GitLab add them to `emails`, on GitHub add them to the runner's GitHub account; then fetch again.
 2. Bots: list the top comment authors on the runner's MRs who are people's tools, not people (service accounts, CI users). Add them to `bots` in config (GitLab usernames with `_bot_` and GitHub logins ending in `[bot]` are skipped already).
 3. Connector data. Hand each source to an agent (Sonnet, medium). A large tool result is saved to a file: parse it with a script. A small one comes back inline: write only the fields below, then check the counts with a script against the result's own totals.
    - Jira: JQL `assignee = currentUser() AND (resolved >= <year>-01-01 OR created >= <year>-01-01)`. Save `data/jira.json`: a list of `{key, summary, type, status, created, resolved, labels, priority}`.
@@ -61,52 +49,71 @@ Optional config keys: `mr_size_band` (the MR size the runner aims for, default `
    - Confluence: CQL `contributor = currentUser() AND lastmodified >= "<year>-01-01"`. Save `data/confluence.json`: `{type, title, modified, text}` (`text` only for the runner's own comments).
    - A source that is not connected: skip it and its sections.
 4. `node <skill dir>/scripts/stats_me.mjs`, `stats_jira.mjs`, `scan_agents.mjs` and `stats_meetings_docs.mjs`. They write `stats_me.json`, `stats_jira.json`, `stats_agents.json` and `stats_meetings_docs.json`.
-5. Write, from those files only:
-   - A persona from the strongest pattern. The year as one conventional commit message.
-   - Four guesses before the reveal: questions whose answers are real numbers further down. The reveal names the section, not the number again.
-   - Card grids hold a multiple of 4 cards, so no row is half full at 1, 2 or 4 columns. Guess-who decks are centred, so any count works.
-   - The date range of each source, where its numbers start.
-   - 4 chapters in two tones. Kind: what they built and why it mattered. Roast: one friendly joke per chapter, based on a real fact.
+5. Write `page_data.json` in the work folder, from those files only. The top of the script in `templates/page.html` lists its keys and their shapes; a section whose key is missing is left out. `text` holds HTML: write `<`, `>` and `&` in an MR title there as `&lt;`, `&gt;` and `&amp;`. The page holds:
+   - Four guesses for the reader, with no intro line: questions whose answers are real numbers further down. The reveal names the section, not the number again.
+   - Title: "Wrapped <year>", not "GitLab Wrapped" or "GitHub Wrapped": the page covers every connected source.
+   - Number strip: 8 numbers, 4 from the code site and one from each other connected source (agents, Jira, calendar, Confluence). A missing source gives its slot to the code site.
+   - A persona from the strongest pattern. The year as one conventional commit message of at most 70 characters (the boarding pass shows it), in the hero under the persona.
+   - How you work: up to 8 cards on how the runner works (MR size, reviews, commits after review, ticket to first MR, streak). No ratios about a single repo.
+   - A section intro says one or two things at most; a chart or card carries the rest.
+   - Every card is a fact from the data or an inference drawn from those facts. Never ask the runner for page content, and never claim an aim or reason the data does not show.
+   - MR size: the median merged MR (explain it: the one in the middle when lined up by size) and the average, and one inference the numbers support, such as a few big MRs pulling the average up.
+   - A big number always says what it counts: "3,702 jobs", never a bare "3,702".
+   - A card's text explains its title and its number, nothing else. Name a term (median, Conventional Commits) and say what it means in plain words.
+   - A card earns its place by adding something new. Never add a card to fill a row. Grids lay out 4, 6 or 8 cards evenly (6 sit 3 a row); guess-who decks are centred, so any count works.
    - Say what each number shows, and only that: no causes, habits or outcomes the data can't prove, no filler lines, no jokes about colleagues.
-   - Each fact once per page.
+   - Each fact once per page. The number strip is the one overview that may repeat; sections below don't restate its numbers.
+   - Number sections (Lines, CI, review voice, agents) keep their 2 to 4 strongest facts. A chart shows every bar of 1% or more and folds the rest into one "N others" bar, so the bars add up to the total.
+   - Sections from the data sources sit together: the code site, then agents, then Jira, then calendar and Confluence. Random facts, people and the forecast come after them.
    - Review voice, from reading all of the runner's comments.
    - A forecast for next year from the monthly rates of the busiest full months.
-   - Random facts, useless but true: numbers turned into things people can picture. Name every constant used in the footer.
-   - Good deeds: only ones the data shows (fast reviews for others, a problem caught in a design comment).
+   - Random facts, useless but true, in one section of 8 cards: numbers set next to a real thing people know (a building, a book, a film), oddities only the data would notice (a longest name), and good deeds the data shows (a fast review for someone else, a bug caught in a review). Name each constant next to the number it turns into a picture. No projections ("you would finish X by year Y") and no rates over an assumed working day.
    - Every sentence complete on its own.
-6. If Mode 2 has published a team page, link to it at the runner's home team (`#<team id>`).
-7. Share card: `node <skill dir>/scripts/make_share.mjs "<persona>" "<year commit, no internal names>"`. It fills `templates/share.html` from the stats files into `share/index.html`. Publish it as its own private page.
+   - Page copy never reassures the reader (what is safe, private or left out). Say something warm or playful instead.
+   - Review counts and the runner's first-response times (`reviews_done`, `months.*.reviews_done`, their medians) include MRs opened by bots, such as version updates. Never call those MRs other people's or colleagues', or the reviews "for others": say "MRs you reviewed" or "MRs you were asked to review". The number strip label and the first review count in the journal say "bot updates included".
+   - Journal:
+     - One page per month in `months` (`stats_me.json`), with `by_month` from `stats_agents.json`, in the first person. Copy the layout and tone of `templates/journal.html`, never its numbers or sentences. Its sentence frames are placeholders too: write each entry fresh, never "N failed pipelines on the MRs I opened", "N commits over M active days", "Busiest day: ...", "First MRs this year in ..." or "N reviews done".
+     - Each page: the month and its dates, a headline naming what was built, then what was built as one bullet per thing (from MR titles; kind, with one friendly twist based on a real fact), then 2 or 3 entries with every count in `<mark>`, and one note. A stamp when a milestone in `commits.milestones` falls in the month.
+     - A quiet month (fewer than 10 commits, no MR opened or merged) shares a page with a neighbour.
+     - A review time says whose response it is: the runner answering MRs they review, or reviewers answering the runner.
+     - Note kinds: Win (something shipped, or a high point of the year), Good deed (something done for others: reviews, a fast answer, docs, a fix in someone else's repo), Wish (an over-the-top wish that the month's numbers would earn anyone), Guess (a cheeky prediction) and Struggle (a hard moment).
+     - Notes are the fun part of the page. Each takes a real number or fact from its month and runs with it: a Wish goes outrageous, a Win celebrates with a wink, a Guess is cheeky, a Good deed brags a little. Funny beats tidy. A number restated in a full sentence is an entry, not a note. The exaggeration is the joke; every plain claim in it is true: a "most", "fastest" or "lightest" holds against every month on the page, a guess is not already false in the data, and a note never adds a fact the data lacks (who merged, who asked).
+     - Mix them, so the journal reads as a good year: with 4 pages or more, Win, Good deed and Wish each appear at least once. No kind on more than a third of the pages, rounded up. At most one Struggle for every 6 pages, never in neighbouring months. Failed pipelines appear in at most one note.
+     - A note is kind and about the runner only: the joke is on the runner's own year, never on a colleague or the company. It rests on a number or a fact from its month, shown once: in an entry or in the note. Never advice or a verdict ("keep it that way", "slice it earlier", "a slow start is fine").
+     - `months.*.active_days` counts days with any activity on the code site, not days with commits.
+     - The journal never shows late-night or weekend counts.
+   - Boarding pass text, for step 6: the persona and the year commit, as on the page. Only the runner's own work and tools: no colleague names or usernames, no ticket keys, no repo, project, MR, meeting or document names. The card is shared outside.
+6. Boarding pass:
+   1. Write `share_text.json` in the work folder: `{"persona": "...", "title": "<year commit, no internal names>"}`.
+   2. `node <skill dir>/scripts/make_share.mjs`. It checks the text, then fills `templates/share.html` (the boarding pass) from the stats files into `share/pass.html`, a section for the page.
+   3. A rejection lists every problem at once. Show it to the runner, fix the text and run again.
+7. `node <skill dir>/scripts/build_page.mjs` writes `out/index.html`: the page, with the boarding pass right after the number strip and a line at the end that links back to it. Run the checks under "All modes", then publish it with the `downloads` capability: Save and share needs it.
 
-## Mode 2: team page (`/wrapped team`)
-
-1. `node <skill dir>/scripts/fetch.mjs team`. Same saving and "Skipped N" rules as Mode 1 step 1. Bots: as in Mode 1 step 2, from the team's review comments. Then `node <skill dir>/scripts/stats_team.mjs` (writes `stats_team.json`).
-2. Data written into a page's `<script>` as JSON: escape every `<` as `\u003c`, so no MR title can end the script.
-3. One section per team. Each MR counts for the team of the Jira ticket in its title or branch; with no ticket, for the author's home team.
-4. The comparison section only when there are 2 or more teams.
-5. Write for nobody in particular: names, never "you". Awards and guess-who cards only, no ranking by MR count. Guess-who needs 10+ MRs. Button labels unique (add a last initial when first names repeat).
-6. Footer: whose token built it, and the people left out and why. Plus the limits under All modes.
-
-## Mode 3: no-code page (`/wrapped nocode`)
+## Mode 2: no-code page (`/wrapped nocode`)
 
 For product managers, designers, architects and leaders. No GitLab or GitHub and no token: only the Atlassian and Google Calendar connectors.
 
-1. Fetch as in Mode 1 step 3, with Jira widened to the runner's work: JQL `(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser()) AND updated >= <year>-01-01` (Jira makes commenters watchers).
+1. In a fresh private work folder, made as in Setup, fetch as in Mode 1 step 3, with Jira widened to the runner's work: JQL `(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser()) AND updated >= <year>-01-01` (Jira makes commenters watchers).
 2. Count:
    - With Node 24+: a `config.json` with `year`, `until` and `tz` only, then `node <skill dir>/scripts/stats_jira.mjs` and `stats_meetings_docs.mjs`. They need no code site data.
    - Without Node: count in the conversation. Count each number twice, two different ways (for example, the total from the list, then the sum of the per-month counts). They must match before a number goes on the page.
 3. Sections: the person's week (meeting hours per weekday), their tickets start to finish (cycle time, time in review, moves backwards), their writing (Confluence pages, whiteboards, comments), and a few numbers in other units.
-4. Footer: what each source counted, and what was left out.
+4. In your summary to the runner (not on the page): what each source counted, and what was left out.
 
 ## All modes
 
 - Every number on a page comes from a stats file, or from a data file where a story needs a detail (a date, a title).
 - Before publishing, a fresh agent (Opus, high) that did not write the page checks every sentence and number against the stats and data files, and lists what is wrong, unsupported or repeated. Fix all of it.
-- Pages use the site's words: merge request (MR) and GitLab, or pull request (PR) and GitHub. Where this file says MR, read PR on GitHub.
-- Footer of the personal and team pages: what the numbers leave out. Only repos the token can read. Items a run skipped ("Skipped N"). On GitHub also: approval resets show only in repos that dismiss stale approvals, review requests come from PR timelines, and private repos of other owners than the token's resource owner are not counted.
+- Short sentences, simple words. Split a sentence that strings several facts together; keep one that reads as one thought, even if it runs a little long. Never chop text just to cut words.
+- No intro line that only says what a section shows. A line under a heading carries a fact, or is left out.
+- No page has counting notes under a chart or card (what is counted or left out, how a number was made). Those stay in the numbers file. Constants that turn a number into a picture stay next to it.
+- Pages use the site's words: MR and GitLab, or PR and GitHub. Readers know what it is: no need to spell it out. Where this file says MR, read PR on GitHub.
+- No page has a footer. What the numbers leave out goes in your summary to the runner: repos the token can't read, items a run skipped. On GitHub also: approval resets show only in repos that dismiss stale approvals, review requests come from PR timelines, and private repos of other owners than the token's resource owner are not counted.
 - The page never says who or what wrote it.
 - Personal calendar events (out of office, family, "free" blocks) never appear, not even as a count.
 - No energy, CO2 or water figures (for AI or CI): there is no reliable constant to base them on.
+- Look: pages use the look of `templates/page.html`: Inter, orange `#fc6d26` as the main colour, with plum `#2b1a4a`, amber `#fca326` and pale cream, amber and lilac surfaces. Never draw a logo by hand.
 - Ideas from other wrapped tools: take the idea, never the look or the wording.
 - Check the page at 360, 700, 820, 1024 and 1280 px: no text cut off, no half-empty card row, no script errors. After publishing, open the published page and check it again.
 - Sharing a page with colleagues' names needs each named person's yes first.
-- If a step can't be done (no sprints, an ambiguous name), stop and ask. Don't guess.
+- If a step can't be done (both tokens set), stop and ask. Don't guess.
