@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<!-- Example of the journal section on the personal page. Sam and every number here are made up.
+     Say PR instead of MR on GitHub. Page tapes cycle orange, amber, lilac and sand. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Journal example</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Inter:wght@400;700&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+/* Colours the journal uses. The personal page defines them already. */
+:root {
+  --ink: #1d1428; --orange-light: #ff9d66; --orange-dark: #7a3a12; --amber: #fca326;
+  --lilac-light: #d9ccf0; --lilac-pale: #f3eefa; --sand: #e9d8c0;
+  --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+body { margin: 0; font-family: var(--font); color: var(--ink); }
+
+.journal { background: var(--lilac-pale); padding: clamp(32px, 6vw, 64px) clamp(16px, 4vw, 40px); }
+.journal > h2 { font: 700 clamp(28px, 5vw, 40px)/1.15 var(--font); margin: 0 auto 6px; max-width: 1120px; }
+.journal > .lede { margin: 0 auto 36px; max-width: 1120px; }
+/* Centred, so any number of months fills the rows; three pages a row on a wide screen (3 x 346 px plus two gaps fit 1120 px) */
+.pages { display: flex; flex-wrap: wrap; justify-content: center; gap: 44px 40px; max-width: 1120px; margin: 0 auto; }
+
+.page { --tape: var(--orange-light); --hl: color-mix(in srgb, var(--tape) 40%, #fff);
+  position: relative; box-sizing: border-box; flex: 0 1 346px; min-width: 0; background: #fff; padding: 42px 24px 26px;
+  font: 400 16px/1.5 "Courier Prime", monospace; box-shadow: 0 1px 0 rgb(0 0 0 / .06), 0 12px 28px rgb(0 0 0 / .08); }
+.page:nth-child(odd) { transform: rotate(-.6deg); }
+.page:nth-child(even) { transform: rotate(.5deg); }
+.page.amber { --tape: var(--amber); }
+.page.lilac { --tape: var(--lilac-light); }
+.page.sand { --tape: var(--sand); }
+.tape { position: absolute; top: -14px; left: 50%; width: 130px; height: 30px; background: var(--tape); opacity: .9;
+  transform: translateX(-50%) rotate(-3deg); }
+
+.month { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 16px; }
+.month h3 { font: 400 30px/1.15 "Special Elite", monospace; margin: 0; }
+.month .dates { font-size: 14px; }
+.headline { font-weight: 700; margin: 2px 0 18px; }
+.page ul { list-style: none; margin: 0; padding: 0; }
+.page li { position: relative; padding-left: 22px; margin: 0 0 10px; }
+.page li::before { content: "+"; position: absolute; left: 0; font-weight: 700; }
+.page mark { background: var(--hl); color: inherit; padding: 0 3px; }
+/* flow-root: the note grows around a floated stamp */
+.note { display: flow-root; margin: 22px 0 0; padding-top: 14px; border-top: 2px dashed rgb(29 20 40 / .25); font: 400 18px/1.45 "Special Elite", monospace; }
+.note > b { font-weight: 400; background: var(--hl); padding: 0 4px; }
+
+/* A rubber stamp in dark orange, beside the note */
+.stamp { position: relative; float: right; margin: 0 0 0 12px; width: 108px; height: 108px; border-radius: 50%;
+  display: grid; place-items: center; text-align: center; color: var(--orange-dark); font-family: "Courier Prime", monospace;
+  border: 3px solid currentColor; background: rgb(255 255 255 / .7); transform: rotate(-12deg); opacity: .85; }
+.stamp::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; border: 1.5px solid currentColor; }
+.stamp b { display: block; font-weight: 700; font-size: 16px; line-height: 1.1; }
+.stamp span { display: block; font-size: 12px; line-height: 1.25; }
+
+@media (max-width: 600px) {
+  .page { padding: 40px 20px 24px; font-size: 16px; }
+  .month h3 { font-size: 28px; }
+  .note { font-size: 17px; }
+  .stamp { width: 104px; height: 104px; }
+}
+</style>
+</head>
+<body>
+<section class="journal" id="journal">
+  <h2>Journal 2026</h2>
+  <p class="lede">One page a month.</p>
+  <div class="pages">
+
+    <article class="page">
+      <div class="tape" aria-hidden="true"></div>
+      <div class="month"><h3>June</h3><span class="dates">1 to 30 Jun</span></div>
+      <p class="headline">The big MR month.</p>
+      <ul>
+        <li><mark>138 commits</mark> over <mark>20 active days</mark>.</li>
+        <li>Busiest day: 18 June, <mark>21 commits</mark>.</li>
+        <li>Biggest MR of the month: "Move offers to the new queue", <mark>1,940 lines</mark> changed.</li>
+        <li><mark>13 reviews</mark> done, <mark>3.4 h</mark> to my first response (median).</li>
+      </ul>
+      <div class="note">
+        <div class="stamp"><div><b>500th</b><span>commit of</span><span>2026</span><span>18 Jun</span></div></div>
+        <b>Win:</b> the new queue took its first offers on <mark>18 June</mark>. I hear the old one shed a tear.
+      </div>
+    </article>
+
+    <article class="page amber">
+      <div class="tape" aria-hidden="true"></div>
+      <div class="month"><h3>July and August</h3><span class="dates">1 Jul to 31 Aug</span></div>
+      <p class="headline">A slow July, a busier August.</p>
+      <ul>
+        <li><mark>6 commits</mark> in July, then <mark>48</mark> in August.</li>
+        <li>First MRs this year in <mark>2 repos</mark>: offer-feed and price-alerts.</li>
+        <li><mark>8 MRs</mark> merged, all in August.</li>
+      </ul>
+      <div class="note"><b>Good deed:</b> <mark>5</mark> of the MRs I reviewed came from another team. Cross-border reviews, no passport needed.</div>
+    </article>
+
+    <article class="page lilac">
+      <div class="tape" aria-hidden="true"></div>
+      <div class="month"><h3>September</h3><span class="dates">1 to 30 Sep</span></div>
+      <p class="headline">Talking to agents.</p>
+      <ul>
+        <li><mark>611 prompts</mark> to agents, more than any other month.</li>
+        <li>I typed "why" <mark>58 times</mark>.</li>
+        <li><mark>164 commits</mark> and <mark>27 MRs</mark> merged.</li>
+        <li>My quickest month for reviews: <mark>1.8 h</mark> to my first response (median).</li>
+      </ul>
+      <div class="note"><b>Wish:</b> an October where the agents ask <em>me</em> why, for once.</div>
+    </article>
+
+  </div>
+</section>
+</body>
+</html>

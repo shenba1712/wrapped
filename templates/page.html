@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wrapped {{year}}</title>
+<meta name="claude:search" content="A private year-in-review of one engineer's {{year}} work in GitLab or GitHub, Jira, Confluence, the calendar and coding agents. It covers merge or pull requests, commits, reviews, a monthly journal, fun facts and a forecast for {{next_year}}.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Inter:wght@400;500;600;700;800&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+/* One look: orange hero, plum dark bands, cream and pale amber and lilac surfaces */
+:root {
+  --ink: #1d1428; --paper: #ffffff;
+  --orange: #fc6d26; --orange-light: #ff9d66; --orange-dark: #7a3a12;
+  --amber: #fca326; --amber-pale: #fff1d6;
+  --plum: #2b1a4a; --lilac: #8e7cb3; --lilac-light: #d9ccf0; --lilac-pale: #f3eefa;
+  --cream: #fff7f0; --sand: #e9d8c0;
+  --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; }
+body { font: 400 16px/1.55 var(--font); color: var(--ink); background: var(--paper); overflow-x: clip; }
+h1, h2, h3, .big { font-family: var(--font); font-weight: 700; line-height: 1.1; margin: 0; }
+h1 { font-size: clamp(36px, 7vw, 72px); letter-spacing: -.01em; }
+h2 { font-size: clamp(28px, 4.4vw, 44px); margin-bottom: 12px; }
+h3 { font-size: 19px; font-weight: 600; line-height: 1.25; }
+p { margin: 0 0 12px; max-width: 68ch; }
+a { color: var(--orange-dark); }
+code { font: 14px "Courier Prime", ui-monospace, monospace; background: var(--lilac-pale); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.band { padding-block: clamp(36px, 6vw, 72px); padding-inline: max(5vw, 16px); }
+.in { max-width: 1200px; margin: 0 auto; }
+.lede { font-size: 18px; }
+.note { font-size: 14px; }
+.big { overflow-wrap: anywhere; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); }
+
+/* Band colours: orange hero, plum, and pale cream, amber and lilac surfaces */
+.hero { background: var(--orange); }
+.dark { background: var(--plum); color: #fff; }
+.dark .big { color: var(--orange-light); }
+.dark a { color: #fff; }
+.soft { background: var(--cream); }
+.warm { background: var(--amber-pale); }
+.journal { background: var(--lilac-pale); }
+/* The big numbers on dark bands take turns in orange, lilac and amber */
+.dark #nums > div:nth-child(3n+2) .big { color: var(--lilac-light); }
+.dark #nums > div:nth-child(3n) .big { color: var(--amber); }
+
+/* Number grids: 6 at 2, 3 or 6 columns; 4 at 2 columns */
+.nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 28px; }
+.nums .big { font-size: clamp(32px, 5vw, 56px); }
+.nums .sub { margin-top: 4px; }
+@media (min-width: 600px) { #nums { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.nums.wide > :first-child { grid-column: 1 / -1; }
+
+/* Card grids: always a multiple of 4 cards, at 1, 2 or 4 columns */
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 20px; }
+@media (min-width: 600px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* 6 cards sit 3 a row, so no row is half full */
+@media (min-width: 1100px) { .cards:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.card { background: var(--lilac-pale); border-radius: 16px; padding: 22px; }
+.soft .card, .warm .card { background: var(--paper); }
+.dark .card { background: rgb(255 255 255 / .08); }
+.card .big { font-size: clamp(26px, 3vw, 34px); color: var(--orange-dark); }
+.dark .card .big { color: var(--orange-light); }
+.card h3 { margin: 8px 0 6px; }
+.card p { margin: 0; overflow-wrap: anywhere; }
+
+/* Hero */
+.hero .in { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(20px, 4vw, 56px); align-items: center; }
+.who { font-weight: 600; font-size: 20px; margin-bottom: 8px; }
+.persona { margin-top: 24px; background: var(--plum); color: #fff; border-radius: 16px; padding: 20px 22px; }
+.persona .big { font-size: clamp(28px, 4vw, 40px); color: var(--orange-light); }
+.persona p { margin: 8px 0 0; }
+.season { margin-top: 16px; }
+.season pre { margin-top: 6px; background: var(--plum); padding: 16px 20px; font-size: 15px; }
+.week { background: rgb(255 255 255 / .25); border-radius: 16px; padding: 22px; }
+.week p { margin: 6px 0 0; }
+.hero .bar { grid-template-columns: 3em minmax(0, 1fr) 3em; }
+.hero .bar i { background: var(--ink); opacity: .55; }
+.hero .bar.hi i { background: var(--ink); opacity: 1; }
+
+/* Quiz */
+.opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+button { font: 600 15px var(--font); min-height: 44px; padding: 0 18px; border-radius: 999px; cursor: pointer;
+  border: 2px solid var(--ink); background: var(--paper); color: var(--ink); }
+button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.opts button.ok { background: var(--orange-dark); border-color: var(--orange-dark); color: #fff; }
+.opts button.no { opacity: .45; }
+.res { min-height: 24px; margin-top: 10px; font-weight: 600; }
+.score { display: inline-block; margin-top: 18px; padding: 10px 18px; background: var(--ink); color: #fff; border-radius: 999px; font-weight: 600; }
+.score:empty { display: none; }
+
+.when { font-weight: 600; color: var(--orange-dark); font-size: 14px; }
+
+/* Commit */
+pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; background: rgb(255 255 255 / .08); color: #fff; border-radius: 16px; padding: 24px;
+  font: 700 clamp(17px, 2.4vw, 24px)/1.5 "Courier Prime", ui-monospace, monospace; }
+.dark button { background: transparent; color: #fff; border-color: var(--orange-light); margin-bottom: 14px; }
+
+/* Bars */
+.bars { display: grid; gap: 10px; margin-top: 12px; }
+.bar { display: grid; grid-template-columns: minmax(0, 8.5em) minmax(0, 1fr) 4.6em; gap: 10px; align-items: center; font-weight: 600; font-size: 15px; }
+.bar span:first-child { overflow-wrap: anywhere; }
+@media (min-width: 600px) { #repos .bar { grid-template-columns: minmax(0, 11em) minmax(0, 1fr) 4.6em; } }
+.bar i { display: block; height: 26px; border-radius: 6px; background: var(--ink); }
+.bar.hi i { background: var(--orange); }
+.bar span:last-child { text-align: right; }
+.dark .bar i { background: var(--lilac); }
+.dark .bar.hi i { background: var(--orange-light); }
+.facts { display: grid; gap: 18px; align-content: start; }
+.facts > div { border-top: 2px solid currentColor; padding-top: 12px; }
+.facts .big { font-size: clamp(28px, 3.6vw, 40px); margin-bottom: 4px; }
+.warm .facts .big, .facts .big { color: var(--orange-dark); }
+.dark .facts .big { color: var(--orange-light); }
+
+/* Journal, after templates/journal.html */
+/* Three pages a row on a wide screen: 3 x 346 px plus two gaps fit the 1120 px column */
+.journal > .in > .pages { display: flex; flex-wrap: wrap; justify-content: center; gap: 44px 40px; max-width: 1120px; margin: 36px auto 0; }
+.page { --tape: var(--orange-light); --hl: color-mix(in srgb, var(--tape) 40%, #fff);
+  position: relative; flex: 0 1 346px; background: #fff; padding: 42px 24px 26px;
+  font: 400 16px/1.5 "Courier Prime", monospace; box-shadow: 0 1px 0 rgb(0 0 0 / .06), 0 12px 28px rgb(0 0 0 / .08); }
+.page:nth-child(odd) { transform: rotate(-.6deg); }
+.page:nth-child(even) { transform: rotate(.5deg); }
+.page.amber { --tape: var(--amber); }
+.page.lilac { --tape: var(--lilac-light); }
+.page.sand { --tape: var(--sand); }
+.tape { position: absolute; top: -14px; left: 50%; width: 130px; height: 30px; background: var(--tape); opacity: .9; transform: translateX(-50%) rotate(-3deg); }
+.month { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 16px; }
+.month h3 { font: 400 30px/1.15 "Special Elite", monospace; margin: 0; }
+.month .dates { font-size: 14px; }
+.headline { font-weight: 700; margin: 2px 0 18px; }
+.page ul { list-style: none; margin: 0; padding: 0; }
+.page li { position: relative; padding-left: 22px; margin: 0 0 10px; overflow-wrap: anywhere; }
+.page li::before { content: "+"; position: absolute; left: 0; font-weight: 700; }
+.page mark { background: var(--hl); color: inherit; padding: 0 3px; }
+.jnote { display: flow-root; margin: 22px 0 0; padding-top: 14px; border-top: 2px dashed rgb(29 20 40 / .25); font: 400 18px/1.45 "Special Elite", monospace; }
+.jnote > b { font-weight: 400; background: var(--hl); padding: 0 4px; }
+.stamp { position: relative; float: right; margin: 0 0 0 12px; width: 108px; height: 108px; border-radius: 50%;
+  display: grid; place-items: center; text-align: center; color: var(--orange-dark); font-family: "Courier Prime", monospace;
+  border: 3px solid currentColor; background: rgb(255 255 255 / .7); transform: rotate(-12deg); opacity: .85; }
+.stamp::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; border: 1.5px solid currentColor; }
+.stamp b { display: block; font-weight: 700; font-size: 16px; line-height: 1.1; }
+.stamp span { display: block; font-size: 12px; line-height: 1.25; }
+@media (max-width: 600px) {
+  .page { padding: 40px 20px 24px; font-size: 16px; }
+  .month h3 { font-size: 28px; }
+  .jnote { font-size: 17px; }
+  .stamp { width: 104px; height: 104px; }
+}
+
+/* Jira */
+.split { display: flex; height: 56px; border-radius: 12px; overflow: hidden; margin: 18px 0 8px; font-weight: 700; }
+.split div { display: flex; align-items: center; padding-inline: 14px; white-space: nowrap; color: var(--ink); background: var(--orange-light); }
+.away { margin-top: 36px; background: rgb(255 255 255 / .08); border-radius: 16px; padding: 24px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 24px; align-items: center; }
+.away .big { font-size: clamp(44px, 8vw, 80px); }
+.away p { margin: 6px 0 0; }
+
+
+/* Forecast */
+.fc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 20px; }
+@media (min-width: 600px) { .fc { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .fc { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.fc div { border-top: 2px solid var(--orange-light); padding-top: 12px; }
+.fc b { display: block; font-size: 22px; line-height: 1.2; margin-bottom: 6px; color: var(--orange-light); }
+
+@media (max-width: 760px) { .hero .in, .two { grid-template-columns: minmax(0, 1fr); } .away { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+
+<section class="band hero">
+  <div class="in">
+    <div>
+      <div class="who" data-t="who"></div>
+      <h1>Wrapped {{year}}</h1>
+      <div class="persona">
+        <div class="note">Your persona</div>
+        <div class="big" data-t="persona"></div>
+        <p data-t="personaWhy"></p>
+      </div>
+      <div class="season"><div class="note">Your season as one commit</div><pre id="commit"></pre></div>
+    </div>
+    <div class="week">
+      <h3>Your commits by weekday</h3>
+      <p data-t="weekdayNote"></p>
+      <div class="bars" id="weekdays"></div>
+    </div>
+  </div>
+</section>
+
+<section data-need="quiz" class="band soft">
+  <div class="in">
+    <h2>Four guesses first</h2>
+    <div class="cards" id="quiz"></div>
+    <div class="score" id="score" aria-live="polite"></div>
+  </div>
+</section>
+
+<section data-need="nums" class="band dark">
+  <div class="in nums" id="nums"></div>
+</section>
+
+<!--PASS-->
+
+<section data-need="journal" class="band soft journal">
+  <div class="in">
+    <h2>Journal {{year}}</h2>
+    <div class="pages" id="journal"></div>
+  </div>
+</section>
+
+<section data-need="how" class="band">
+  <div class="in">
+    <h2>How you work</h2>
+    <div class="cards" id="how"></div>
+  </div>
+</section>
+
+<section data-need="types" class="band warm">
+  <div class="in">
+    <div style="max-width:640px">
+      <h2>Commit types</h2>
+      <p data-t="typesNote"></p>
+      <div class="bars" id="types"></div>
+    </div>
+  </div>
+</section>
+
+<section data-need="langs" class="band">
+  <div class="in two">
+    <div>
+      <h2>Lines: added beats removed</h2>
+      <p class="lede" data-t="linesLede"></p>
+      <div class="nums wide" style="margin-top:20px" data-t="linesBig"></div>
+    </div>
+    <div>
+      <h3>Lines added, by language</h3>
+      <p style="margin-top:8px" data-t="langsNote"></p>
+      <div class="bars" id="langs"></div>
+      <h3 style="margin-top:28px">Lines added, by repo</h3>
+      <p style="margin-top:8px" data-t="reposNote"></p>
+      <div class="bars" id="repos"></div>
+    </div>
+  </div>
+</section>
+
+<section data-need="ci" class="band dark">
+  <div class="in two">
+    <div>
+      <h2>CI Wrapped</h2>
+      <p class="lede" data-t="ciLede"></p>
+      <div class="bars" id="ci"></div>
+    </div>
+    <div class="facts" id="ciFacts"></div>
+  </div>
+</section>
+
+<section data-need="voice" class="band">
+  <div class="in two">
+    <div>
+      <h2>Your review voice</h2>
+      <p class="lede" data-t="voiceLede"></p>
+      <div class="nums" style="margin-top:20px" id="voice"></div>
+    </div>
+    <div class="facts" id="voiceFacts"></div>
+  </div>
+</section>
+
+<section data-need="agentNums" class="band warm">
+  <div class="in two">
+    <div>
+      <h2>You and your agents</h2>
+      <div class="nums" style="margin-top:20px" id="agentNums"></div>
+      <h3 style="margin-top:32px">Responses by model</h3>
+      <p style="margin-top:6px" data-t="modelsNote"></p>
+      <div class="bars" id="models"></div>
+    </div>
+    <div class="facts" id="agentFacts"></div>
+  </div>
+</section>
+
+<section data-need="jiraNums" class="band dark">
+  <div class="in">
+    <h2 data-t="jiraTitle"></h2>
+    <p class="lede" data-t="jiraLede"></p>
+    <div data-t="jiraSplit"></div>
+    <div class="cards" id="jiraNums"></div>
+    <div class="away" data-t="jiraAway"></div>
+  </div>
+</section>
+
+<section data-need="cal|conf" class="band">
+  <div class="in">
+    <h2>Beyond the code</h2>
+    <div data-need="cal"><h3 style="margin-top:28px">Meetings</h3>
+    <div class="cards" id="cal"></div></div>
+    <div data-need="conf"><h3 style="margin-top:36px">Confluence</h3>
+    <div class="cards" id="conf"></div></div>
+  </div>
+</section>
+
+<section data-need="facts" class="band soft">
+  <div class="in">
+    <h2>Useless but true</h2>
+    <div class="cards" id="units"></div>
+  </div>
+</section>
+
+<section data-need="people" class="band">
+  <div class="in">
+    <h2>Your people</h2>
+    <div class="cards" id="people"></div>
+  </div>
+</section>
+
+<section data-need="forecast" class="band dark">
+  <div class="in">
+    <h2>Your {{next_year}}, forecast</h2>
+    <div class="fc" id="fc"></div>
+  </div>
+</section>
+
+<!--PASSLINK-->
+
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+{
+/* page_data.json keys. A section shows only when its key has content.
+   text: {slot: HTML}, for each data-t slot above (who, persona, personaWhy, weekdayNote, typesNote, linesLede, ...)
+   commit: the year as one commit message
+   quiz: [[question, [options], answer, where the answer is shown]]
+   journal: [{month, dates, headline, entries: [text], note: [kind, text], tone?, stamp?: [title, line...]}];
+     in entries and notes, [12 commits] is highlighted; tone is amber, lilac or sand (the default is orange)
+   bars, [[label, count]]: weekdays, types, langs, repos, ci, models
+   numbers, [[big, label]]: nums, voice, agentNums
+   cards, [[big, title, text]]: how, cal, conf, facts, people
+   facts, [[big, text]]: ciFacts, voiceFacts, agentFacts; jiraNums: [[big, text]]
+   forecast: [[head, text]]
+   colours for inline styles, light ones that ink reads on, as CSS variables: --orange-light, --amber, --lilac-light, --cream, --amber-pale */
+const D = JSON.parse(document.getElementById('data').textContent);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const marked = s => esc(s).replace(/\[([^\]]+)\]/g, '<mark>$1</mark>'); // journal counts: [12 commits]
+const $ = id => document.getElementById(id);
+const at = path => path.split('.').reduce((o, k) => o?.[k], D);
+const has = need => need.split('|').some(path => { const v = at(path); return Array.isArray(v) ? v.length > 0 : !!v; });
+document.querySelectorAll('[data-need]').forEach(el => { if (!has(el.dataset.need)) el.remove(); });
+// Text slots hold the builder's own HTML (code, marks); an empty slot is removed
+document.querySelectorAll('[data-t]').forEach(el => { const v = D.text?.[el.dataset.t]; if (v) el.innerHTML = v; else el.remove(); });
+const fill = (id, key, render) => { if ($(id) && D[key]?.length) $(id).innerHTML = render(D[key]); };
+const nf = n => n.toLocaleString('en-US');
+// The longest bar is highlighted
+const bars = rows => { const max = Math.max(...rows.map(r => r[1])); return rows.map(([label, n]) => `<div class="bar${n === max ? ' hi' : ''}"><span>${esc(label)}</span><i style="width:${n / max * 100}%"></i><span>${nf(n)}</span></div>`).join(''); };
+const facts = rows => rows.map(([big, text]) => `<div><div class="big">${esc(big)}</div>${esc(text)}</div>`).join('');
+const nums = rows => rows.map(([n, label]) => `<div><div class="big">${esc(n)}</div><div class="sub">${esc(label)}</div></div>`).join('');
+const cards = rows => rows.map(([big, title, text]) => `<div class="card"><div class="big">${esc(big)}</div><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}</div>`).join('');
+
+fill('weekdays', 'weekdays', bars);
+
+/* Quiz */
+let right = 0, answered = 0;
+if (D.quiz) $('quiz').innerHTML = D.quiz.map(([question, options], i) => `<div class="card" id="q${i}"><h3>${esc(question)}</h3><div class="opts">${options.map(o => `<button type="button" data-q="${i}">${esc(o)}</button>`).join('')}</div><div class="res"></div></div>`).join('');
+if (D.quiz) $('quiz').addEventListener('click', e => {
+  const button = e.target.closest('button'); if (!button) return;
+  const [, , answer, where] = D.quiz[button.dataset.q], box = $('q' + button.dataset.q), ok = button.textContent === answer;
+  box.querySelectorAll('button').forEach(b => { b.disabled = true; b.classList.add(b.textContent === answer ? 'ok' : 'no'); });
+  box.querySelector('.res').textContent = (ok ? 'Right. ' : 'Not quite. ') + where;
+  right += ok; answered++;
+  const n = D.quiz.length;
+  if (answered === n) $('score').textContent = `${right} of ${n}: ` + (right === n ? 'you know your own diff' : right >= n * 0.75 ? 'mostly reviewed' : right ? 'changes requested' : 'needs another review');
+});
+
+fill('nums', 'nums', nums);
+
+
+if (D.commit) $('commit').textContent = D.commit; else $('commit').closest('.season').remove();
+
+/* Journal */
+if (D.journal) $('journal').innerHTML = D.journal.map(p => `<article class="page${p.tone ? ' ' + p.tone : ''}">
+  <div class="tape" aria-hidden="true"></div>
+  <div class="month"><h3>${esc(p.month)}</h3><span class="dates">${esc(p.dates)}</span></div>
+  <p class="headline">${esc(p.headline)}</p>
+  <ul>${p.entries.map(e => `<li>${marked(e)}</li>`).join('')}</ul>
+  <div class="jnote">${p.stamp ? `<div class="stamp"><div><b>${esc(p.stamp[0])}</b>${p.stamp.slice(1).map(line => `<span>${esc(line)}</span>`).join('')}</div></div>` : ''}<b>${esc(p.note[0])}:</b> ${marked(p.note[1])}</div>
+</article>`).join('');
+
+fill('how', 'how', cards);
+fill('types', 'types', bars);
+fill('langs', 'langs', bars);
+fill('repos', 'repos', bars);
+fill('ci', 'ci', bars);
+fill('ciFacts', 'ciFacts', facts);
+fill('voice', 'voice', nums);
+fill('voiceFacts', 'voiceFacts', facts);
+fill('agentNums', 'agentNums', nums);
+fill('models', 'models', bars);
+fill('agentFacts', 'agentFacts', facts);
+fill('cal', 'cal', cards);
+fill('conf', 'conf', cards);
+fill('units', 'facts', cards);
+fill('people', 'people', cards);
+fill('jiraNums', 'jiraNums', rows => rows.map(([big, text]) => `<div class="card"><div class="big">${esc(big)}</div><p>${esc(text)}</p></div>`).join(''));
+fill('fc', 'forecast', rows => rows.map(([head, text]) => `<div><b>${esc(head)}</b>${esc(text)}</div>`).join(''));
+}
+</script>
+</body>
+</html>
