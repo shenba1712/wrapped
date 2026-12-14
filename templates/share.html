@@ -1,175 +1,218 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Wrapped share card</title>
-<meta name="claude:search" content="A share card maker for a developer's year in review. Draws the year as one merged merge request or pull request, with a 24-hour commit clock and a fixed list of safe stats, in phone story size, with a switch for your first name, and saves it as an image.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<section id="pass" class="band" aria-labelledby="pass-title">
+<!-- The boarding pass: a section of the personal page, after the number strip. make_share.mjs fills DATA below. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--or:#fc6d26;--pl:#2b1a4a;--ye:#fca326;--bg:light-dark(#ffffff,#17111f);--ink:light-dark(#1d1428,#f4eefb);--soft:light-dark(#f4effa,#241a33);--mute:light-dark(#5d5270,#b9adc9)}
-*{box-sizing:border-box}
-body{margin:0;font:16px/1.5 Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
-.in{max-width:1100px;margin:0 auto;padding:clamp(24px,5vw,56px) max(5vw,16px)}
-h1{font:800 clamp(32px,5vw,52px)/1.05 Inter,system-ui,sans-serif;margin:0 0 8px}
-.lede{color:var(--mute);margin:0 0 24px;max-width:60ch}
-.wrap{display:grid;gap:32px;grid-template-columns:minmax(0,1fr)}
-@media(min-width:860px){.wrap{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
-.preview{background:var(--soft);border-radius:18px;padding:16px;display:grid;place-items:center;min-height:320px}
-.preview img{max-width:100%;max-height:78vh;border-radius:8px;box-shadow:0 8px 30px rgb(0 0 0 / .2)}
-fieldset{border:0;padding:0;margin:0 0 20px}
-legend{font-weight:600;margin-bottom:8px}
-.seg{display:flex;flex-wrap:wrap;gap:8px}
-button,.save{font:600 16px Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;cursor:pointer;border:2px solid var(--pl);background:transparent;color:var(--ink)}
-button[aria-pressed=true]{background:var(--pl);color:#fff}
-button:focus-visible,.save:focus-visible{outline:3px solid var(--or);outline-offset:2px}
-.save{display:inline-flex;align-items:center;background:var(--or);border-color:var(--or);color:#1d0f05;text-decoration:none}
-.note{color:var(--mute);font-size:14px}
-ul.shown{margin:8px 0 0;padding-left:20px}
-@media (prefers-color-scheme:dark){button{border-color:#6d55a0}button[aria-pressed=true]{background:#6d55a0}}
+#pass .pass-controls { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 20px; }
+#pass button:disabled { opacity: .5; cursor: default; }
+#pass-card { display: block; width: 100%; height: auto; border-radius: 8px; box-shadow: 0 8px 30px rgb(0 0 0 / .2); }
+#pass-status { min-height: 1.5em; margin: 12px 0 0; font-size: 14px; }
 </style>
-</head>
-<body>
 <div class="in">
-  <h1>Share your year</h1>
-  <p class="lede">A card built only from safe numbers: no ticket keys, no <span id="lede-word"></span> titles, no colleagues. Check what's in it, save the image.</p>
-  <div class="wrap">
-    <div class="preview"><img id="out" alt=""></div>
-    <div>
-      <fieldset><legend>Name</legend><div class="seg">
-        <button id="name" aria-pressed="true">Show my first name</button>
-      </div></fieldset>
-      <button class="save" id="save">Save image</button>
-      <p class="note" id="saved" aria-live="polite">If saving is blocked here, right-click or long-press the card and save it.</p>
-      <h2 style="font-size:18px;margin:24px 0 0">What's in this image</h2>
-      <ul class="shown" id="shown"></ul>
-    </div>
+  <h2 id="pass-title">Your boarding pass</h2>
+  <p class="lede">Your ticket to {{next_year}} is printed. Flash it at the gate: post it and show off your miles.</p>
+  <div class="pass-controls">
+    <button type="button" id="pass-copy" disabled>Copy and share</button>
+    <button type="button" id="pass-save" disabled>Save and share</button>
   </div>
+  <img id="pass-card" alt="">
+  <p id="pass-status" role="status"></p>
 </div>
 
 <script>
-{
-/* Allow-list: the only values a card may show. Each comes from stats_me.json, stats_agents.json or stats_meetings_docs.json. */
+// Inside a function, so nothing here clashes with the page's own script
+(() => {
+/* Allow-list: the only values the card may show. make_share.mjs fills it from the stats files and share_text.json. */
 const DATA = {/* filled by make_share.mjs */};
-const {YEAR, REQUEST_WORD, REQUEST_SIGN, NAME, PERSONA, TITLE, ADDED, REMOVED, HOURS, PEAK, LABELS} = DATA;
-const [W, H] = [1080, 1920]; // phone story size; the 8 labels fit
-const S = {bg: '#fc6d26', card: '#fff7f0', ink: '#1d1428', accent: '#2b1a4a', pill: '#2b1a4a', pillInk: '#fca326', faint: '#7a3a12', bar: '#7a3a12', peak: '#2b1a4a'};
-const state = {name: true};
+const PASSENGER = DATA.NAME || 'Anonymous';
+
+// Typewriter font, loaded from the Google Fonts link above
+const MONO = '"Courier Prime", monospace';
+const FONTS = ['400 24px "Courier Prime"', '700 24px "Courier Prime"'];
+
+const INK = '#1d1428';
+const ORANGE = '#fc6d26', AMBER = '#fca326', CREAM = '#fff7f0';
+const AMBER_SOFT = '#fee0b2'; // Amber, paler: a highlighter mark that keeps the dark text readable
+
+let canvasShown = null; // the canvas behind the picture, for Copy and Save
 const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-$('lede-word').textContent = REQUEST_WORD;
-const MONO = '"JetBrains Mono", ui-monospace, Menlo, monospace';
-const SANS = 'Inter, system-ui, sans-serif';
+const plural = (count, one, many) => (count === '1' ? one : many); // counts arrive as display strings
 
-function wrap(g, text, maxW) {
-  const out = []; let line = '';
-  for (const w of text.split(' ')) {
-    const t = line ? line + ' ' + w : w;
-    if (g.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t;
+function newCanvas(width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  return [canvas, canvas.getContext('2d')];
+}
+
+function roundRect(g, x, y, width, height, radius) { g.beginPath(); g.roundRect(x, y, width, height, radius); }
+
+/** The font at the largest size, up to `size`, where `text` fits `maxWidth`. */
+function fontFitting(g, text, weight, size, maxWidth, family) {
+  g.font = `${weight} ${size}px ${family}`;
+  const width = g.measureText(text).width;
+  return width <= maxWidth ? g.font : `${weight} ${Math.floor(size * maxWidth / width)}px ${family}`;
+}
+
+// Text wrapped to maxWidth. Returns the baseline of the last line.
+function wrapText(g, text, x, y, maxWidth, lineHeight) {
+  const spaceWidth = g.measureText(' ').width;
+  let cursor = x;
+  for (const word of text.split(' ')) {
+    const width = g.measureText(word).width;
+    if (cursor > x && cursor + width > x + maxWidth) { cursor = x; y += lineHeight; }
+    g.fillStyle = INK; g.fillText(word, cursor, y);
+    cursor += width + spaceWidth;
   }
-  return [...out, line];
-}
-
-function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
-
-function clock(g, cx, cy, r) {
-  const r0 = r * 0.42, max = Math.max(...Object.values(HOURS));
-  g.lineCap = 'round';
-  for (let h = 0; h < 24; h++) {
-    const a = h / 24 * 2 * Math.PI - Math.PI / 2, len = r * 0.04 + (r - r0) * (HOURS[h] || 0) / max;
-    g.strokeStyle = h === PEAK ? S.peak : S.bar; g.lineWidth = r * 0.07;
-    g.beginPath(); g.moveTo(cx + r0 * Math.cos(a), cy + r0 * Math.sin(a));
-    g.lineTo(cx + (r0 + len) * Math.cos(a), cy + (r0 + len) * Math.sin(a)); g.stroke();
-  }
-  g.fillStyle = S.ink; g.textAlign = 'center';
-  g.font = `800 ${r * 0.2}px ${MONO}`; g.fillText(`${PEAK}:00`, cx, cy + r * 0.04);
-  g.font = `400 ${r * 0.075}px ${SANS}`; g.fillStyle = S.faint; g.fillText('peak commit hour', cx, cy + r * 0.16);
-}
-
-function chips(g, list, x, y, maxW, u) {
-  g.font = `600 ${u * 1.5}px ${SANS}`; g.textAlign = 'left';
-  const h = u * 3.2, pad = u * 1.3, gap = u * 0.9;
-  let cx = x, cy = y;
-  for (const t of list) {
-    const w = g.measureText(t).width + pad * 2;
-    if (cx + w > x + maxW && cx > x) { cx = x; cy += h + gap; }
-    g.strokeStyle = S.faint; g.lineWidth = Math.max(2, u * 0.14); rr(g, cx, cy, w, h, h / 2); g.stroke();
-    g.fillStyle = S.ink; g.fillText(t, cx + pad, cy + h * 0.64);
-    cx += w + gap;
-  }
-  return cy + h;
-}
-
-function header(g, x, y, w, u) {
-  g.font = `800 ${u * 1.3}px ${SANS}`; g.textAlign = 'left';
-  const pw = g.measureText('MERGED').width + u * 2.4, ph = u * 2.8;
-  g.fillStyle = S.pill; rr(g, x, y, pw, ph, ph / 2); g.fill();
-  g.fillStyle = S.pillInk; g.fillText('MERGED', x + u * 1.2, y + ph * 0.66);
-  g.fillStyle = S.faint; g.font = `600 ${u * 1.3}px ${MONO}`;
-  g.fillText(`${REQUEST_SIGN}${YEAR}`, x + pw + u * 1.2, y + ph * 0.66);
-  if (state.name) { g.textAlign = 'right'; g.fillText(NAME, x + w, y + ph * 0.66); }
-  return y + ph;
-}
-
-function body(g, x, y, w, u, titleSize) {
-  g.fillStyle = S.ink; g.textAlign = 'left'; g.font = `800 ${titleSize}px ${MONO}`;
-  for (const line of wrap(g, TITLE, w)) { y += titleSize * 1.25; g.fillText(line, x, y); }
-  y += u * 3.2;
-  g.font = `700 ${u * 2.2}px ${MONO}`; g.fillStyle = S.accent; g.fillText(ADDED, x, y);
-  let px = x + g.measureText(ADDED).width + u * 1.4;
-  g.fillStyle = S.faint; g.fillText(REMOVED, px, y);
-  px += g.measureText(REMOVED).width + u * 1.4;
-  g.font = `400 ${u * 1.4}px ${SANS}`; g.fillText('lines this year', px, y);
   return y;
 }
 
-function draw() {
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  g.fillStyle = S.bg; g.fillRect(0, 0, W, H);
-  const m = W * 0.06, x = m * 2, w = W - 4 * m, u = 22;
-  g.fillStyle = S.card; rr(g, m, m, W - 2 * m, H - 2 * m, 28); g.fill();
-  let y = header(g, x, m * 2, w, u);
-  y = body(g, x, y + u * 1.5, w, u, u * 2.4);
-  const r = w * 0.3, cy = y + u * 2.5 + r;
-  clock(g, W / 2, cy, r);
-  y = cy + r + u * 4;
-  g.fillStyle = S.accent; g.font = `800 ${u * 3.4}px ${SANS}`; g.textAlign = 'center'; g.fillText(PERSONA, W / 2, y);
-  const bottom = chips(g, LABELS, x, y + u * 3, w, u);
-  if (bottom > H - m * 1.5) console.warn('share card: labels overflow', bottom, H - m * 1.5);
-  return c;
+function seededRandom(seed) { return () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296; }
+
+const PASS_WIDTH = 1800, PASS_HEIGHT = 920, STUB_X = 1290; // the tear line between the pass and its stub
+
+// A zero is shown as "none", so a quiet year does not read as a brag about zero
+const orNone = value => (/^[+-]?0$/.test(value) ? 'none' : value);
+
+/** A label, its value on one line (shrunk to fit), and plain sublines saying what it counts. */
+function passField(g, label, value, sublines, x, y, maxWidth, size = 44) {
+  g.fillStyle = INK; g.font = `400 26px ${MONO}`; g.fillText(label, x, y);
+  const valueY = y + size + 6;
+  g.font = fontFitting(g, value, 700, size, maxWidth, MONO); g.fillText(value, x, valueY);
+  g.font = `400 24px ${MONO}`;
+  let lineY = valueY + 34;
+  for (const line of sublines) lineY = wrapText(g, line, x, lineY, maxWidth, 30) + 30;
 }
 
+// Bars of random width: the same bars for the same person and year
+function barcode(g, x, y, width, height, seed) {
+  const random = seededRandom(seed);
+  g.fillStyle = INK;
+  for (let barX = x; barX < x + width;) {
+    const barWidth = 2 + Math.floor(random() * 6);
+    if (random() > 1 / 3) g.fillRect(barX, y, Math.min(barWidth, x + width - barX), height);
+    barX += barWidth + 2 + Math.floor(random() * 4);
+  }
+}
+
+// The white pass with its two colour bands, the notches and the dashed tear line
+function passFrame(g) {
+  g.fillStyle = '#ffffff'; roundRect(g, 0, 0, PASS_WIDTH, PASS_HEIGHT, 28); g.fill();
+  g.save(); roundRect(g, 0, 0, PASS_WIDTH, PASS_HEIGHT, 28); g.clip();
+  g.fillStyle = ORANGE; g.fillRect(0, 0, STUB_X, 120);
+  g.fillStyle = AMBER; g.fillRect(STUB_X, 0, PASS_WIDTH - STUB_X, 120);
+  g.restore();
+  g.fillStyle = CREAM;
+  for (const y of [0, PASS_HEIGHT]) { g.beginPath(); g.arc(STUB_X, y, 30, 0, 2 * Math.PI); g.fill(); }
+  g.save(); g.setLineDash([10, 12]); g.strokeStyle = INK; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(STUB_X, 40); g.lineTo(STUB_X, PASS_HEIGHT - 40); g.stroke();
+  g.restore();
+}
+
+// The left part: the route, up to six fields and the remarks line
+function passMain(g, D) {
+  const left = 60, width = STUB_X - 120, column = width / 3, columnWidth = column - 30;
+  g.fillStyle = INK; g.font = `700 40px ${MONO}`; g.fillText('Boarding pass', left, 76);
+  g.textAlign = 'right'; g.fillText(`Flight ${D.REQUEST_SIGN}${D.YEAR}`, STUB_X - 60, 76); g.textAlign = 'left';
+  passField(g, 'Passenger', PASSENGER, [], left, 180, 460);
+  passField(g, 'Class', D.PERSONA, [], left + 520, 180, width - 520);
+
+  g.font = `700 140px ${MONO}`; g.fillText('JAN', left, 410);
+  g.textAlign = 'right'; g.fillText('DEC', left + width, 410); g.textAlign = 'left';
+  const codeWidth = g.measureText('JAN').width, arrowStart = left + codeWidth + 50, arrowEnd = left + width - codeWidth - 50, arrowY = 362;
+  g.strokeStyle = INK; g.lineWidth = 4; g.beginPath();
+  g.moveTo(arrowStart, arrowY); g.lineTo(arrowEnd, arrowY); g.moveTo(arrowEnd - 24, arrowY - 24); g.lineTo(arrowEnd, arrowY); g.lineTo(arrowEnd - 24, arrowY + 24);
+  g.stroke();
+  g.font = `400 28px ${MONO}`; g.fillText(`January ${D.YEAR}`, left, 456);
+  g.textAlign = 'right'; g.fillText(`December ${D.YEAR}`, left + width, 456); g.textAlign = 'left';
+
+  const boarding = D.PEAK === null ? 'none' : `${String(D.PEAK).padStart(2, '0')}:00`;
+  const fields = [
+    ['Boarding', boarding, ['peak commit hour']],
+    ['Seat', D.LANGUAGE || 'none', ['most-written language']],
+    ['Stops', orNone(D.MERGED), [plural(D.MERGED, `${D.REQUEST_WORD} merged`, `${D.REQUEST_WORD}s merged`)]],
+    ['Miles', orNone(D.COMMITS), [plural(D.COMMITS, 'commit', 'commits')]],
+    ['Baggage', orNone(D.ADDED), ['lines added', `${orNone(D.REMOVED)} deleted`]],
+    // No agents data: leave the field out, since "none" would claim no prompts
+    ...(D.PROMPTS === null ? [] : [['Crew calls', orNone(D.PROMPTS), [plural(D.PROMPTS, 'prompt to agents', 'prompts to agents')]]]),
+  ];
+  fields.forEach(([label, value, sublines], i) => passField(g, label, value, sublines, left + (i % 3) * column, 530 + Math.floor(i / 3) * 150, columnWidth));
+
+  const remarksLabelWidth = 150;
+  g.font = `400 26px ${MONO}`; g.fillText('Remarks', left, 840);
+  g.font = fontFitting(g, D.TITLE, 700, 30, width - remarksLabelWidth, MONO); g.fillText(D.TITLE, left + remarksLabelWidth, 840);
+}
+
+// The stub: passenger, route, gate, the height fact (when there is one) and a barcode
+function passStub(g, D) {
+  const left = STUB_X + 50, width = PASS_WIDTH - STUB_X - 100;
+  g.fillStyle = INK; g.font = `700 40px ${MONO}`; g.fillText('Boarding pass', left, 76);
+  passField(g, 'Passenger', PASSENGER, [], left, 180, width, 38);
+  g.font = `700 56px ${MONO}`; g.fillText('JAN → DEC', left, 330);
+  passField(g, 'Gate', orNone(D.STREAK), [`${plural(D.STREAK, 'workday', 'workdays')} in a row with a commit`], left, 400, width);
+  if (D.HEIGHT) {
+    g.fillStyle = AMBER_SOFT; g.fillRect(left - 16, 560, width + 32, 170);
+    g.fillStyle = INK; g.font = `700 40px ${MONO}`; g.fillText(`${D.HEIGHT.text} m`, left, 612);
+    g.font = `400 24px ${MONO}`;
+    wrapText(g, `of added lines, printed at ${D.HEIGHT.mm_per_line} mm a line. Taller than ${D.HEIGHT.landmark}.`, left, 650, width, 30);
+  }
+  barcode(g, left, 770, width, 90, D.YEAR + Number(D.COMMITS.replaceAll(',', '')));
+}
+
+// Boarding pass: every stat as a travel field, on cream
+function drawPass(D) {
+  const [canvas, g] = newCanvas(1920, 1080);
+  g.fillStyle = CREAM; g.fillRect(0, 0, canvas.width, canvas.height);
+  g.translate(60, 80);
+  passFrame(g); passMain(g, D); passStub(g, D);
+  return canvas;
+}
+
+// What a screen reader says about the card
+const describe = D => `Boarding pass for ${PASSENGER}, flight ${D.YEAR}, class ${D.PERSONA}. ${D.COMMITS} ${plural(D.COMMITS, 'commit', 'commits')}, ${D.MERGED} ${plural(D.MERGED, `${D.REQUEST_WORD} merged`, `${D.REQUEST_WORD}s merged`)}, ${D.ADDED} lines added. Remarks: ${D.TITLE}`;
+
+const picture = $('pass-card'), statusLine = $('pass-status');
+
+// Draw the card once, and show it
 function render() {
-  const c = draw(), url = c.toDataURL('image/png'), img = $('out');
-  img.src = url;
-  img.alt = `Share card: ${TITLE}, ${ADDED} and ${REMOVED} lines, peak commit hour ${PEAK}:00, ${PERSONA}, ` + LABELS.join(', ') + '.';
-  $('shown').innerHTML = [`Your year as one commit: "${TITLE}"`, `Lines: ${ADDED} / ${REMOVED}`, `Commits by hour of day, peak ${PEAK}:00`,
-    `Persona: ${PERSONA}`, state.name ? `Your first name: ${NAME}` : 'No name', ...LABELS]
-    .map(t => `<li>${esc(t)}</li>`).join('') + `<li>Never shown: ticket keys, ${REQUEST_WORD} titles, commit messages, colleagues, calendar titles.</li>`;
+  canvasShown = drawPass(DATA);
+  picture.src = canvasShown.toDataURL('image/png');
+  picture.alt = describe(DATA);
 }
 
-$('name').addEventListener('click', e => {
-  state.name = !state.name; e.currentTarget.setAttribute('aria-pressed', state.name); render();
+const pngBlob = canvas => new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+
+// Copy: the blob is a promise, so the clipboard write starts inside the click (Safari needs that)
+$('pass-copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({'image/png': pngBlob(canvasShown)})]);
+    statusLine.textContent = 'Copied. Paste it into a chat or a post to share it.';
+  } catch {
+    statusLine.textContent = 'Copying is not available here: use Save and share.';
+  }
 });
 
 /* Save: through the viewer's downloads permission in claude.ai, else a plain download link */
 let downloads = null;
 if (window.claude) claude.use('downloads').then(d => { downloads = d; }, () => {});
 const SAVE_ERRORS = {declined: 'Not saved.', rate_limited: 'Busy, try again in a moment.'};
-$('save').addEventListener('click', () => draw().toBlob(async blob => {
-  const filename = `wrapped-${YEAR}.png`;
+$('pass-save').addEventListener('click', async () => {
+  const blob = await pngBlob(canvasShown), filename = `wrapped-${DATA.YEAR}-boarding-pass.png`;
   if (!downloads) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = filename; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob); link.download = filename; link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     return;
   }
-  try { await downloads.save({filename, data: blob}); $('saved').textContent = 'Saved.'; }
-  catch (e) { $('saved').textContent = SAVE_ERRORS[e.code] || 'Saving is not available here: right-click or long-press the card and save it.'; }
-}, 'image/png'));
+  try { await downloads.save({filename, data: blob}); statusLine.textContent = 'Saved. Attach it to a chat or a post to share it.'; }
+  catch (e) { statusLine.textContent = SAVE_ERRORS[e.code] || 'Saving is not available here: right-click or long-press the card and save it.'; }
+});
 
-render();
-}
+// Canvas does not wait for web fonts: draw only once they are in, or have failed (the card then uses the fallback)
+Promise.allSettled(FONTS.map(font => document.fonts.load(font))).then(() => {
+  for (const button of document.querySelectorAll('#pass button')) button.disabled = false;
+  render();
+});
+})();
 </script>
-</body>
-</html>
+</section>
