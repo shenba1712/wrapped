@@ -2,9 +2,9 @@
 import { existsSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import {
-  CFG, ME, LOCKFILES, LANGUAGE_BY_EXT, load, loc, inWindow, isBot, isReview, median, fail,
+  ME, LOCKFILES, LANGUAGE_BY_EXT, load, loc, inWindow, isBot, isReview, median, mean, fail,
   countLines, ownCommits, Counter, tally, rank, byKey, compare, compareTuples, maxTuple, earliest, latest, round, sum,
-  count, pct, daysBetween, hoursBetween, displayName, writeStats,
+  count, pct, daysBetween, hoursBetween, displayName, padMonth, writeStats,
 } from './common.mjs';
 
 const mineData = load('mine');
@@ -14,7 +14,6 @@ const diffsBySha = mineData.diffs;
 const activityTimes = mineData.activity_times.filter(inWindow).map(loc);
 const jira = existsSync('data/jira.json') ? load('jira') : [];
 const stats = {};
-const padMonth = time => String(time.month).padStart(2, '0');
 
 // Commits: the runner's own, once each, merges left out
 const commits = ownCommits(authored);
@@ -31,11 +30,16 @@ stats.commits = {
   by_hour: byKey(tally(commitTimes, time => time.hour)),
   by_weekday: rank(tally(commitTimes, time => time.dayShort)),
   by_month: byKey(tally(commitTimes, padMonth)),
-  types: rank(tally(commitList, commit => commitType(commit.title)), 10),
+  types: rank(tally(commitList, commit => commitType(commit.title))),
   night_types_22_6: rank(tally(nightCommits, commit => commitType(commit.title)), 5),
   conventional_pct: pct(count(commitList, commit => CONVENTIONAL.has(commitType(commit.title))), commits.size),
   per_mr_median: median([...tally([...commits.values()], ([, changeId]) => changeId).values()]),
 };
+// The date of the nth commit in time order, for each n reached
+const MILESTONES = [100, 250, 500, 1000, 2500, 5000, 10000];
+const commitTimesInOrder = [...commitTimes].sort((a, b) => a - b);
+stats.commits.milestones = MILESTONES.filter(n => n <= commitTimesInOrder.length)
+  .map(n => [n, commitTimesInOrder[n - 1].date]);
 // Longest run of workdays (Monday to Friday) with a commit; weekends neither add to the run nor break it
 const commitDays = new Set(commitTimes.map(time => time.date));
 const DAY_MS = 86_400_000;
@@ -78,14 +82,12 @@ stats.mr_titles = [...authored].sort((a, b) => loc(a.created) - loc(b.created))
 
 // MR size: the change's own diff, lockfiles left out (the adapter counts it)
 const sizeOf = change => change.size.add + change.size.rem;
-const [small, large] = CFG.mr_size_band ?? [150, 400]; // the size the runner aims for; 150 to 400 lines by default
-const sizes = merged.map(sizeOf);
+const sizes = merged.map(sizeOf).sort((a, b) => a - b);
 stats.mr_size = {
-  band: [small, large],
   median: median(sizes),
-  under: count(sizes, size => size < small),
-  in_band: count(sizes, size => small <= size && size <= large),
-  over: count(sizes, size => size > large),
+  mean: sizes.length ? round(mean(sizes)) : null,
+  // Nearest rank: at least a quarter of the merged MRs are this size or bigger
+  upper_quartile: sizes.length ? sizes[Math.ceil(0.75 * sizes.length) - 1] : null,
   biggest: maxTuple(merged.map(change => [sizeOf(change), change.title])),
 };
 
@@ -119,7 +121,8 @@ stats.review_of_mine = {
   reviewers: rank(mrsReviewedByName, 5),
 };
 
-// Reviews the runner did: an approval or a comment on someone else's change (being added as reviewer does not count)
+// Reviews the runner did: an approval or a comment on someone else's change (being added as reviewer does not count).
+// Per month, a review spanning two months counts in both, so the monthly reviews_done can sum above reviews_done.mrs.
 const reviewed = mineData.reviewed
   .map(entry => ({ ...entry, actions: entry.actions.filter(action => inWindow(action.at)) }));
 const reviewedWithActions = reviewed.filter(entry => entry.actions.length);
@@ -160,8 +163,11 @@ stats.reviews_done = {
     .filter(username => !isBot(username)), displayName), 5),
 };
 // How fast the runner reviews: change opened to their first approval or comment
-const reviewHours = assignedWithActions.map(entry =>
-  hoursBetween(loc(entry.created), earliest(entry.actions.map(action => loc(action.at)))));
+const firstResponses = assignedWithActions.map(entry => {
+  const at = earliest(entry.actions.map(action => loc(action.at)));
+  return { at, hours: hoursBetween(loc(entry.created), at) };
+});
+const reviewHours = firstResponses.map(response => response.hours);
 const TIERS = [[4, 'Under 4 hours'], [12, 'Under 12 hours'], [36, 'Under a day and a half'], [168, 'Under a week'],
   [Infinity, 'Over a week']];
 stats.reviews_done.speed = {
@@ -224,7 +230,7 @@ stats.diff = {
   repos_touched: new Set(codeFileChanges.map(change => change.repoPath)).size,
   languages: rank(tally(codeFileChanges, change => change.language, change => change.plus))
     .filter(([language]) => language !== 'Other'),
-  added_by_repo: rank(addedByRepo, 6),
+  added_by_repo: rank(addedByRepo),
   markdown_vs_code_by_repo: [...addedByRepo.keys()].map(repo => {
     const repoChanges = codeFileChanges.filter(change => change.repo === repo);
     return [repo, plusOf(repoChanges.filter(change => change.language === 'Markdown')),
@@ -285,6 +291,41 @@ stats.jira_lead = {
   median_days_to_last_merge: median(lead.map(entry => entry[1]).filter(days => days !== null)),
   most_mrs: lead.length ? latest(lead, entry => entry[2]) : null,
 };
+
+// Per month, for the journal on the personal page. A month shows when anything happened in it.
+// An MR counts in the month it was opened (its pipelines too: a pipeline is dated only through its MR),
+// a merge in the month it was merged, a review in the month of the action, a first response in the month it was given.
+const commitTimesByMonth = Object.groupBy(commitTimes, padMonth);
+const activityTimesByMonth = Object.groupBy(activityTimes, padMonth);
+const openedByMonth = Object.groupBy(authored, change => padMonth(loc(change.created)));
+const mergedCountByMonth = tally(merged, change => padMonth(loc(change.merged)));
+const reviewedCountByMonth = tally(reviewedWithActions.flatMap(entry =>
+  [...new Set(entry.actions.map(action => padMonth(loc(action.at))))]));
+const firstResponsesByMonth = Object.groupBy(firstResponses, response => padMonth(response.at));
+// The month of the first MR the runner opened in each repo
+const firstChangeByRepo = new Map();
+for (const change of [...authored].sort((a, b) => loc(a.created) - loc(b.created))) {
+  if (!firstChangeByRepo.has(change.repo)) firstChangeByRepo.set(change.repo, change);
+}
+const firstReposByMonth = Object.groupBy([...firstChangeByRepo.keys()],
+  repo => padMonth(loc(firstChangeByRepo.get(repo).created)));
+const monthKeys = new Set([...Object.keys(commitTimesByMonth), ...Object.keys(activityTimesByMonth),
+  ...Object.keys(openedByMonth), ...mergedCountByMonth.keys(), ...reviewedCountByMonth.keys()]);
+stats.months = Object.fromEntries([...monthKeys].sort().map(month => {
+  const opened = openedByMonth[month] ?? [];
+  return [month, {
+    commits: (commitTimesByMonth[month] ?? []).length,
+    active_days: new Set((activityTimesByMonth[month] ?? []).map(time => time.date)).size,
+    busiest_day: rank(tally(commitTimesByMonth[month] ?? [], time => time.date), 1)[0] ?? null,
+    mrs_opened: opened.length,
+    mrs_merged: mergedCountByMonth.get(month) ?? 0,
+    first_mr_in_repo: (firstReposByMonth[month] ?? []).sort(compare),
+    biggest_mr: maxTuple(opened.map(change => [sizeOf(change), change.title])),
+    reviews_done: reviewedCountByMonth.get(month) ?? 0,
+    review_first_response_median_h: median((firstResponsesByMonth[month] ?? []).map(response => response.hours)),
+    failed_pipelines: count(opened.flatMap(change => change.pipelines), pipeline => pipeline.status === 'failed'),
+  }];
+}));
 
 writeStats('stats_me.json', stats);
 const { mr_titles: _mrTitles, ...statsWithoutTitles } = stats;

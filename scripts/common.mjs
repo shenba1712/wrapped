@@ -80,11 +80,9 @@ export function compareTuples(a, b) {
   return a.length - b.length;
 }
 
-/** The biggest or smallest tuple, null when there are none. */
+/** The biggest tuple, null when there are none. */
 export const maxTuple = tuples =>
   (tuples.length ? tuples.reduce((best, tuple) => (compareTuples(tuple, best) > 0 ? tuple : best)) : null);
-export const minTuple = tuples =>
-  (tuples.length ? tuples.reduce((best, tuple) => (compareTuples(tuple, best) < 0 ? tuple : best)) : null);
 export const earliest = (items, valueOf = item => item) =>
   items.reduce((best, item) => (valueOf(item) < valueOf(best) ? item : best));
 export const latest = (items, valueOf = item => item) =>
@@ -142,6 +140,9 @@ const wallClockFormat = new Intl.DateTimeFormat('en-US', {
   hour: 'numeric', minute: 'numeric', second: 'numeric',
 });
 const pad = number => String(number).padStart(2, '0');
+
+/** The month of a LocalTime as "01" to "12". */
+export const padMonth = time => pad(time.month);
 
 /** The wall clock in the config time zone at an instant, as if that wall clock were UTC. Used for the date fields. */
 function wallClockMs(instantMs) {
@@ -350,18 +351,5 @@ export async function mapLimit(items, limit, work) {
   return results;
 }
 
-// Teams: config lists each team's Jira projects and members (site usernames).
-export const TEAMS = CFG.teams ?? [];
-const TEAM_BY_PROJECT = Object.fromEntries(TEAMS.flatMap(team => team.projects.map(project => [project, team.id])));
+/** A Jira ticket key like ABC-123. */
 export const TICKET = /\b([A-Z][A-Z0-9]+)-\d+\b/;
-
-/** A change counts for the team of the Jira ticket in its title or branch.
- * No known ticket: the author's home team (config home_by_username, else their only team). */
-export function teamOf(change) {
-  const ticket = change.title.match(TICKET) ?? (change.branch ?? '').match(TICKET);
-  if (ticket && ticket[1] in TEAM_BY_PROJECT) return TEAM_BY_PROJECT[ticket[1]];
-  const author = change.author.username;
-  const home = CFG.home_by_username?.[author];
-  if (home) return home;
-  return TEAMS.find(team => team.members.includes(author))?.id ?? null;
-}

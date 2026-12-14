@@ -3,7 +3,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { homedir } from 'node:os';
-import { Counter, tally, rank, inWindow, load, loc, round, sum, compare, words, writeStats } from './common.mjs';
+import {
+  Counter, tally, rank, inWindow, load, loc, round, sum, compare, words, padMonth, writeStats,
+} from './common.mjs';
 
 const root = `${homedir()}/.claude/projects`;
 const SKIP_PREFIXES = ['Base directory', 'Caveat', 'This session is being continued'];
@@ -19,7 +21,7 @@ const sessionFiles = existsSync(root)
   : [];
 
 const sessions = new Set();
-const typed = []; // [LocalTime, prompt text]
+const typed = []; // [LocalTime, lowercased prompt text]
 const seenPrompts = new Set();
 const seenResponses = new Set();
 const seenToolUses = new Set();
@@ -65,19 +67,20 @@ for (const file of sessionFiles) {
     if (isSystemText || prompt.length > PASTE_CHARS || seenPrompts.has(entry.uuid)) continue;
     seenPrompts.add(entry.uuid);
     sessions.add(entry.sessionId); // a session counts once the runner types in it
-    typed.push([loc(entry.timestamp), prompt]);
+    typed.push([loc(entry.timestamp), prompt.toLowerCase()]);
     promptCountByRepo.add(basename(entry.cwd || ''));
   }
 }
 
-const lowered = typed.map(([, prompt]) => prompt.toLowerCase());
+const prompts = typed.map(([, prompt]) => prompt);
 const mergedCountByRepo = new Counter();
 if (existsSync('data/mine.json')) {
   const mergedChanges = load('mine').authored.filter(change => change.state === 'merged' && inWindow(change.created));
   mergedCountByRepo.addAll(mergedChanges.map(change => change.repo));
 }
-const countMatches = regex => sum(lowered.map(prompt => (prompt.match(regex) ?? []).length));
-const firstWords = lowered.map(prompt => words(prompt)[0].replace(/^[.,:]+|[.,:]+$/g, ''));
+const countMatches = (texts, regex) => sum(texts.map(text => (text.match(regex) ?? []).length));
+const promptsByMonth = Object.groupBy(typed, ([time]) => padMonth(time));
+const firstWords = prompts.map(prompt => words(prompt)[0].replace(/^[.,:]+|[.,:]+$/g, ''));
 const activeDays = [...new Set(typed.map(([time]) => time.date))].sort();
 const stats = {
   sessions: sessions.size,
@@ -92,7 +95,11 @@ const stats = {
   tools: rank(toolCountByName, 8),
   skills: rank(skillCountByName, 8),
   prompt_hours: rank(tally(typed, ([time]) => time.hour), 3),
-  words: { why: countMatches(WHY), thanks: countMatches(THANKS) },
+  words: { why: countMatches(prompts, WHY), thanks: countMatches(prompts, THANKS) },
+  by_month: Object.fromEntries(Object.keys(promptsByMonth).sort().map(month => [month, {
+    prompts: promptsByMonth[month].length,
+    why: countMatches(promptsByMonth[month].map(([, prompt]) => prompt), WHY),
+  }])),
   first_words: rank(tally(firstWords), 5),
   prompts_per_merged_mr: [...mergedCountByRepo]
     .filter(([repo]) => promptCountByRepo.get(repo))

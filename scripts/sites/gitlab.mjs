@@ -15,6 +15,15 @@ const key = mr => `${mr.project_id}!${mr.iid}`;
 /** The runner's own commit. Merge commits are left out: their lines come from other branches. */
 const mine = commit => MY_EMAILS.has(commit.author_email.toLowerCase()) && commit.parent_ids.length < 2;
 
+/** Author emails of non-merge commits on the runner's MRs that config.json lacks, most commits first.
+ * A runner's old or personal email shows up here: add it to `emails`, or their commits are missed. */
+export const otherCommitEmails = commitLists => [...commitLists.flat()
+  .filter(commit => commit.parent_ids.length < 2 && !MY_EMAILS.has(commit.author_email.toLowerCase()))
+  .reduce((countByEmail, commit) => {
+    const email = commit.author_email.toLowerCase();
+    return countByEmail.set(email, (countByEmail.get(email) ?? 0) + 1);
+  }, new Map())].sort((x, y) => y[1] - x[1]);
+
 /** Who lost an approval, from a "reset approvals from @a @b ..." system note. */
 const resetUsernames = body =>
   body.startsWith('reset approvals') ? [...body.matchAll(/@([\w.-]+)/g)].map(match => match[1]) : [];
@@ -94,16 +103,6 @@ export function toChange(mr, { notes, commits, pipelines, jobsByPipeline, emoji,
   };
 }
 
-/** A team member's MR. Notes are raw GitLab notes: only their kind and time are kept, never their text. */
-export function toTeamChange(mr, { notes, size }) {
-  return {
-    ...changeOf(mr),
-    comments: mr.user_notes_count,
-    size,
-    activity: notes.flatMap(activityOfNote),
-  };
-}
-
 /** The review action in an activity event: an approval or a comment on a merge request. Otherwise null. */
 function reviewActionOf(event) {
   if (event.action_name === 'approved' && event.target_type === 'MergeRequest') {
@@ -170,7 +169,7 @@ export async function fetchMine() {
     }];
   }));
 
-  // Size is required in the shape: an MR whose diff the token can't see is left out, as in fetchTeam
+  // Size is required in the shape: an MR whose diff the token can't see is left out
   const visible = authored.filter(mr => detailByMrId.get(key(mr)).size);
   const projectIdBySha = new Map(visible.flatMap(mr =>
     detailByMrId.get(key(mr)).commits.filter(mine).map(commit => [commit.id, mr.project_id])));
@@ -186,24 +185,14 @@ export async function fetchMine() {
 
   const changes = visible.map(mr => toChange(mr, { ...detailByMrId.get(key(mr)), jobsByPipeline }));
   report();
+  const otherEmails = otherCommitEmails(visible.map(mr => detailByMrId.get(key(mr)).commits));
+  if (otherEmails.length) {
+    console.log(`Commit emails on your MRs not in config.json: ${otherEmails.map(([email, n]) => `${email} (${n})`).join(', ')}`);
+  }
   return {
     authored: changes,
     reviewed: toReviewed(events, reviewerMrs, new Set(authored.map(key))),
     activity_times: activityTimes(events),
     diffs,
   };
-}
-
-/** Every listed member's MRs for the year, with each MR's note kinds and diff size. An MR the token can't see
- * is skipped and counted. */
-export async function fetchTeam(usernames) {
-  const { orSkip, report } = skipDenied(SKIPPED);
-  const mrs = (await mapLimit(usernames, CONCURRENCY,
-    username => getAll('/merge_requests', { ...WINDOW, author_username: username }))).flat();
-  const changes = await mapLimit(mrs, CONCURRENCY, mr => orSkip(async () => {
-    const notes = await getAll(`/projects/${mr.project_id}/merge_requests/${mr.iid}/notes`, { sort: 'asc' });
-    return toTeamChange(mr, { notes, size: await fetchMrSize(mr.project_id, mr.iid) });
-  }, null));
-  report();
-  return { changes: changes.filter(Boolean) };
 }

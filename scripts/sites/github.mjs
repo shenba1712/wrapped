@@ -47,12 +47,8 @@ const CHECK_RUNS = connection('CheckSuite', 'checkRuns', 'first: 50', 'name conc
 const CHECK_SUITES = connection('Commit', 'checkSuites', 'first: 10',
   `id conclusion workflowRun { workflow { name } } ${CHECK_RUNS.firstPage}`);
 const COMMITS = connection('PullRequest', 'commits', 'first: 50', `commit {
-  id oid authoredDate committedDate messageHeadline parents(first: 1) { totalCount } author { user { ${PERSON} } }
+  id oid authoredDate committedDate messageHeadline parents(first: 1) { totalCount } author { email user { ${PERSON} } }
   ${CHECK_SUITES.firstPage} }`);
-// Team changes need only when each commit came, for push entries
-const TEAM_COMMITS = connection('PullRequest', 'commits', 'first: 100',
-  `commit { committedDate author { user { ${PERSON} } } }`);
-
 const PR_FIELDS = `id number title state createdAt mergedAt headRefName author { ${PERSON} }
   repository { name nameWithOwner }`;
 
@@ -61,11 +57,6 @@ const AUTHORED = {
   pageSize: 10,
   prFields: `${PR_FIELDS} ${FILES.firstPage} ${COMMITS.firstPage} ${TIMELINE.firstPage} ${REACTIONS.firstPage}`,
   connections: [FILES, COMMITS, TIMELINE, REVIEW_COMMENTS, REACTIONS, CHECK_SUITES, CHECK_RUNS],
-};
-const TEAM = {
-  pageSize: 25,
-  prFields: `${PR_FIELDS} ${FILES.firstPage} ${TEAM_COMMITS.firstPage} ${TIMELINE.firstPage}`,
-  connections: [FILES, TEAM_COMMITS, TIMELINE, REVIEW_COMMENTS],
 };
 const REVIEWED = {
   pageSize: 25,
@@ -89,6 +80,16 @@ const EMOJI_BY_REACTION = {
 
 const statusOf = conclusion => (conclusion ? STATUS_BY_CONCLUSION[conclusion] : 'running');
 const changeId = pr => `${pr.repository.nameWithOwner}#${pr.number}`;
+
+/** Author emails of non-merge commits on the runner's PRs that GitHub links to no account, most commits first.
+ * GitHub finds a commit's user by its email: the runner's own unlinked email shows up here, and those commits are
+ * missed until they add it to their GitHub account. */
+export const unlinkedCommitEmails = prs => [...prs.flatMap(pr => pr.commits.nodes.map(node => node.commit))
+  .filter(commit => !commit.author?.user && commit.author?.email && commit.parents.totalCount < 2)
+  .reduce((countByEmail, commit) => {
+    const email = commit.author.email.toLowerCase();
+    return countByEmail.set(email, (countByEmail.get(email) ?? 0) + 1);
+  }, new Map())].sort((x, y) => y[1] - x[1]);
 
 /** The runner's own commit. Merge commits are left out: their lines come from other branches. */
 const mine = commit => isMe(commit.author?.user?.login) && commit.parents.totalCount < 2;
@@ -177,17 +178,6 @@ export function toChange(pr) {
       const person = personOf(reaction.user);
       return { name: EMOJI_BY_REACTION[reaction.content], who: person.username, whoName: person.name };
     }),
-  };
-}
-
-/** A team member's PR, from a fully paged TEAM answer. Comments are issue comments and comment reviews. */
-export function toTeamChange(pr) {
-  const activity = activityOf(pr);
-  return {
-    ...changeOf(pr),
-    comments: activity.filter(entry => entry.kind === 'comment').length,
-    size: sizeOf(pr),
-    activity,
   };
 }
 
@@ -332,8 +322,8 @@ function monthRanges() {
   return ranges;
 }
 
-const authoredSearches = username => monthRanges()
-  .map(([first, last]) => `is:pr author:${username} created:${first}..${last} sort:created-asc`);
+const authoredSearches = () => monthRanges()
+  .map(([first, last]) => `is:pr author:${ME} created:${first}..${last} sort:created-asc`);
 
 /** Others' PRs the runner reviewed, commented on, or still has a review request on (a request ends when the review
  * comes, so reviewed-by: covers the rest). By month of last update, so a review in the year of an older PR is found;
@@ -360,7 +350,8 @@ async function commitFiles(repoPath, sha) {
 /** The runner's own year: authored and reviewed PRs, activity times and diffs of their own commits. */
 export async function fetchMine() {
   const { orSkip, report } = skipDenied(SKIPPED);
-  const authored = (await searchAll(authoredSearches(ME), AUTHORED, orSkip)).map(toChange);
+  const authoredPrs = await searchAll(authoredSearches(), AUTHORED, orSkip);
+  const authored = authoredPrs.map(toChange);
   const reviewed = toReviewed(await searchAll(reviewedSearches(), REVIEWED, orSkip));
 
   // A commit the token can't see keeps an empty diff, as on GitLab
@@ -369,15 +360,10 @@ export async function fetchMine() {
   const diffs = Object.fromEntries(await mapLimit([...repoPathBySha], CONCURRENCY, async ([sha, repoPath]) =>
     [sha, await orSkip(async () => toDiff(await commitFiles(repoPath, sha)), [])]));
   report();
+  const unlinkedEmails = unlinkedCommitEmails(authoredPrs);
+  if (unlinkedEmails.length) {
+    console.log(`Commit emails on your PRs that GitHub links to no account: ${unlinkedEmails.map(([email, n]) => `${email} (${n})`).join(', ')}`);
+  }
 
   return { authored, reviewed, activity_times: activityTimes(authored, reviewed), diffs };
-}
-
-/** Every listed member's PRs for the year, with each PR's activity kinds and diff size. A PR the token can't see is
- * skipped and counted. */
-export async function fetchTeam(usernames) {
-  const { orSkip, report } = skipDenied(SKIPPED);
-  const prs = await searchAll(usernames.flatMap(authoredSearches), TEAM, orSkip);
-  report();
-  return { changes: prs.map(toTeamChange) };
 }
