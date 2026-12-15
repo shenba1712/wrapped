@@ -3,7 +3,7 @@ name: wrapped
 description: Build a private "Wrapped" year-in-review from the runner's GitLab or GitHub, Jira, Confluence, Google Calendar and Claude Code activity. "wrapped" makes the runner's personal page, with a boarding pass to share, "wrapped nocode" a page from Jira, Confluence and Calendar only, for people who don't write code. Run only when the user asks.
 ---
 
-# Wrapped (spike, not reviewed)
+# Wrapped
 
 Uses only the access the runner already has: a token in their own shell, the Atlassian and Google Calendar connectors, local Claude Code session files. Never ask for a token in chat, and never print one. Publishes private pages only. Never shares them.
 
@@ -39,7 +39,7 @@ Optional config keys: `bots` (filled after the first fetch, see below), `names` 
 
 ## Mode 1: personal page (`/wrapped`)
 
-1. `node <skill dir>/scripts/fetch.mjs me`. It saves once, at the end. Items the token can't read are skipped and counted in one printed line ("Skipped N ..."): tell the runner that count in your summary. It also prints commit emails it can't match to the runner: on GitLab, emails on the runner's MRs that config.json lacks; on GitHub, emails on the runner's PRs that GitHub links to no account. Any that are the runner's own (an old or personal address): on GitLab add them to `emails`, on GitHub add them to the runner's GitHub account; then fetch again.
+1. `node <skill dir>/scripts/fetch.mjs me`. It saves once, at the end. Items the token can't read are skipped and counted in one printed line ("Skipped N ..."): tell the runner that count in your summary. It also prints commit emails it can't match to the runner: on GitLab, emails on the runner's MRs that config.json lacks; on GitHub, emails on the runner's PRs that GitHub links to no account. Colleagues who pushed to those requests are in the list too. Show it and ask the runner which are theirs. On GitLab, add those to `emails`; on GitHub, the runner adds them to their GitHub account. Then fetch again.
 2. Bots: list the top comment authors on the runner's MRs who are people's tools, not people (service accounts, CI users). Add them to `bots` in config (GitLab usernames with `_bot_` and GitHub logins ending in `[bot]` are skipped already).
 3. Connector data. Hand each source to an agent (Sonnet, medium). A large tool result is saved to a file: parse it with a script. A small one comes back inline: write only the fields below, then check the counts with a script against the result's own totals.
    - Jira: JQL `assignee = currentUser() AND (resolved >= <year>-01-01 OR created >= <year>-01-01)`. Save `data/jira.json`: a list of `{key, summary, type, status, created, resolved, labels, priority}`.

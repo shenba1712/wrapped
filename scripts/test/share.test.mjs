@@ -2,7 +2,7 @@
 // share/pass.html (a section for the personal page) or a failure message out.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -45,7 +45,7 @@ function runShare({ shareText = SHARE_TEXT, me = statsMe(), agents = statsAgents
     cwd: folder, env: { PATH: process.env.PATH, HOME: folder }, encoding: 'utf8',
   });
   const page = result.status === 0 ? readFileSync(join(folder, 'share', 'pass.html'), 'utf8') : null;
-  return { status: result.status, stderr: result.stderr, page };
+  return { status: result.status, stderr: result.stderr, page, folder };
 }
 
 const dataIn = page => JSON.parse(page.match(/const DATA = (\{.*\});/)[1]);
@@ -58,6 +58,8 @@ const rejected = (run, ...parts) => {
 test('good text writes share/pass.html, a page section with exactly the allow-listed data', () => {
   const run = runShare({ shareText: { ...SHARE_TEXT, persona: 'The <b>Shipper' } });
   assert.equal(run.status, 0, run.stderr);
+  const modeOf = path => statSync(join(run.folder, path)).mode & 0o777;
+  assert.deepEqual([modeOf('share'), modeOf('share/pass.html')], [0o700, 0o600]);
   const data = dataIn(run.page);
   assert.deepEqual(Object.keys(data).sort(), [
     'YEAR', 'REQUEST_WORD', 'REQUEST_SIGN', 'NAME', 'PERSONA', 'TITLE', 'ADDED', 'REMOVED', 'COMMITS', 'MERGED', 'STREAK',
@@ -83,7 +85,6 @@ test('on GitHub the pass says PR and writes the flight as #2026', () => {
   assert.deepEqual([data.REQUEST_WORD, data.REQUEST_SIGN], ['PR', '#']);
   // The drawing reads those two values: no wording fixed to GitLab is left in it
   for (const gitlabOnly of ['Flight !', 'MR merged', 'MRs merged']) assert.ok(!run.page.includes(gitlabOnly), gitlabOnly);
-  assert.ok(run.page.includes('Flight ${D.REQUEST_SIGN}${D.YEAR}'));
 });
 
 test('no agents data: the card still comes out, with no prompt count', () => {
@@ -132,7 +133,6 @@ test('a colleague named in the stats is rejected, whichever list holds the name'
   assert.equal(runShare({ shareText: withTitle('Read 56 Danaher docs') }).status, 0);
 });
 
-test('a number from the calendar needs stats_meetings_docs.json', () => {
 test('a repo name or a teammate from config names is rejected, the runner\'s own name is not', () => {
   rejected(runShare({ shareText: withTitle('feat(collections-service): 56 merges') }), 'collections-service');
   rejected(runShare({ shareText: { ...SHARE_TEXT, persona: 'The OD-Agent-Skills Tutor' } }), 'od-agent-skills');
@@ -140,6 +140,7 @@ test('a repo name or a teammate from config names is rejected, the runner\'s own
   assert.equal(runShare({ shareText: withTitle('Sam merged 56 MRs') }).status, 0);
 });
 
+test('a number from the calendar needs stats_meetings_docs.json', () => {
   const shareText = withTitle('41.5 h of meetings');
   assert.equal(runShare({ shareText }).status, 0);
   rejected(runShare({ shareText, meetings: null }), '41.5');

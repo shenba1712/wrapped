@@ -54,9 +54,17 @@ export function writeStats(file, stats) {
   chmodSync(file, 0o600);
 }
 
+/** A page file in its own folder, both private to the user, also when they already existed. */
+export function writePage(folder, name, text) {
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  chmodSync(folder, 0o700);
+  writeFileSync(`${folder}/${name}`, text, { mode: 0o600 });
+  chmodSync(`${folder}/${name}`, 0o600);
+}
+
 export const round = (value, digits = 0) => Number(value.toFixed(digits));
 
-export function middleValue(values) {
+function middleValue(values) {
   const sorted = [...values].sort((a, b) => a - b);
   const half = sorted.length >> 1;
   return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;

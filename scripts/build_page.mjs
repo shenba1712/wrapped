@@ -1,9 +1,9 @@
 // Build out/index.html from templates/page.html and the page writer's page_data.json. It adds the boarding pass from
 // share/pass.html (right after the number strip, with a link back at the end).
 // Usage: build_page.mjs
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CFG } from './common.mjs';
+import { CFG, writePage } from './common.mjs';
 
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'));
 const data = readJson('page_data.json');
@@ -19,7 +19,5 @@ const page = readFileSync(join(import.meta.dirname, '..', 'templates', 'page.htm
   .replaceAll('{{year}}', CFG.year)
   .replaceAll('{{next_year}}', CFG.year + 1)
   .replace('/*DATA*/', () => dataJson); // last, so the data is never searched for placeholders
-mkdirSync('out', { recursive: true });
-writeFileSync('out/index.html', page, { mode: 0o600 });
-chmodSync('out/index.html', 0o600);
+writePage('out', 'index.html', page);
 console.log('out/index.html', page.length);

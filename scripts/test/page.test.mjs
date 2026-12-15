@@ -29,14 +29,15 @@ function runBuild({ pageData = PAGE_DATA, pass = PASS, config = CONFIG } = {}) {
   });
   assert.equal(result.status, 0, result.stderr);
   const file = join(folder, 'out', 'index.html');
-  return { page: readFileSync(file, 'utf8'), mode: statSync(file).mode & 0o777 };
+  const modeOf = path => statSync(path).mode & 0o777;
+  return { page: readFileSync(file, 'utf8'), mode: modeOf(file), folderMode: modeOf(join(folder, 'out')) };
 }
 
 const dataIn = page => JSON.parse(page.match(/<script id="data" type="application\/json">(.*?)<\/script>/s)[1]);
 
 test('the page holds the data with every < escaped, the pass after the number strip and a link back at the end', () => {
-  const { page, mode } = runBuild();
-  assert.equal(mode, 0o600);
+  const { page, mode, folderMode } = runBuild();
+  assert.deepEqual([folderMode, mode], [0o700, 0o600]);
   assert.ok(!page.includes('</script><b>x'), 'an MR title must not end the data script');
   assert.equal(dataIn(page).journal[0].entries[0], '</script><b>x');
   const nums = page.indexOf('data-need="nums"'), pass = page.indexOf(PASS), journal = page.indexOf('data-need="journal"');

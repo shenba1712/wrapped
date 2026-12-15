@@ -47,14 +47,14 @@ code { font: 14px "Courier Prime", ui-monospace, monospace; background: var(--li
 .dark #nums > div:nth-child(3n+2) .big { color: var(--lilac-light); }
 .dark #nums > div:nth-child(3n) .big { color: var(--amber); }
 
-/* Number grids: 6 at 2, 3 or 6 columns; 4 at 2 columns */
+/* Number grids: 2 columns; the number strip (8) takes 4 from 600 px */
 .nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 28px; }
 .nums .big { font-size: clamp(32px, 5vw, 56px); }
 .nums .sub { margin-top: 4px; }
 @media (min-width: 600px) { #nums { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .nums.wide > :first-child { grid-column: 1 / -1; }
 
-/* Card grids: always a multiple of 4 cards, at 1, 2 or 4 columns */
+/* Card grids: 4, 6 or 8 cards, at 1, 2 or 4 columns */
 .cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 20px; }
 @media (min-width: 600px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1100px) { .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -93,12 +93,10 @@ button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 .score { display: inline-block; margin-top: 18px; padding: 10px 18px; background: var(--ink); color: #fff; border-radius: 999px; font-weight: 600; }
 .score:empty { display: none; }
 
-.when { font-weight: 600; color: var(--orange-dark); font-size: 14px; }
 
 /* Commit */
 pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; background: rgb(255 255 255 / .08); color: #fff; border-radius: 16px; padding: 24px;
   font: 700 clamp(17px, 2.4vw, 24px)/1.5 "Courier Prime", ui-monospace, monospace; }
-.dark button { background: transparent; color: #fff; border-color: var(--orange-light); margin-bottom: 14px; }
 
 /* Bars */
 .bars { display: grid; gap: 10px; margin-top: 12px; }
@@ -152,10 +150,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; background: rgb
 }
 
 /* Jira */
-.split div:nth-child(3n+2) { background: var(--lilac-light); }
-.split div:nth-child(3n+3) { background: var(--amber); }
 .split { display: flex; height: 56px; border-radius: 12px; overflow: hidden; margin: 18px 0 8px; font-weight: 700; }
 .split div { display: flex; align-items: center; padding-inline: 14px; white-space: nowrap; color: var(--ink); background: var(--orange-light); }
+.split div:nth-child(3n+2) { background: var(--lilac-light); }
+.split div:nth-child(3n+3) { background: var(--amber); }
 .away { margin-top: 36px; background: rgb(255 255 255 / .08); border-radius: 16px; padding: 24px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 24px; align-items: center; }
 .away .big { font-size: clamp(44px, 8vw, 80px); }
 .away p { margin: 6px 0 0; }
@@ -344,9 +342,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; background: rgb
    forecast: [[head, text]]
    jiraSplit: [[label, count]], the parts of one bar; jiraAway: [big, title, text] */
 const D = JSON.parse(document.getElementById('data').textContent);
-const coded = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const marked = s => esc(s).replace(/\[([^\]]+)\]/g, '<mark>$1</mark>'); // journal counts: [12 commits]
+const coded = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
 const $ = id => document.getElementById(id);
 const at = path => path.split('.').reduce((o, k) => o?.[k], D);
 const has = need => need.split('|').some(path => { const v = at(path); return Array.isArray(v) ? v.length > 0 : !!v; });
@@ -403,11 +401,11 @@ fill('models', 'models', bars);
 fill('agentFacts', 'agentFacts', facts);
 fill('cal', 'cal', cards);
 fill('conf', 'conf', cards);
+fill('units', 'facts', cards);
+fill('people', 'people', cards);
 fill('linesNums', 'linesNums', nums);
 fill('jiraSplit', 'jiraSplit', rows => `<div class="split" role="img" aria-label="${esc(rows.map(([label, n]) => `${nf(n)} ${label} tickets`).join(', '))}">${rows.map(([label, n]) => `<div style="flex:${Number(n)}">${esc(label)} ${nf(n)}</div>`).join('')}</div>`);
 fill('jiraAway', 'jiraAway', ([big, title, text]) => `<div class="big">${esc(big)}</div><div><h3>${esc(title)}</h3><p>${esc(text)}</p></div>`);
-fill('units', 'facts', cards);
-fill('people', 'people', cards);
 fill('jiraNums', 'jiraNums', rows => rows.map(([big, text]) => `<div class="card"><div class="big">${esc(big)}</div><p>${esc(text)}</p></div>`).join(''));
 fill('fc', 'forecast', rows => rows.map(([head, text]) => `<div><b>${esc(head)}</b>${esc(text)}</div>`).join(''));
 }

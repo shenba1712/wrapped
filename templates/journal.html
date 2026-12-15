@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!-- Example of the journal section on the personal page. Sam and every number here are made up.
+     In page_data.json a highlight is written in square brackets, [138 commits]; the page turns it into the mark.
      Say PR instead of MR on GitHub. Page tapes cycle orange, amber, lilac and sand. -->
 <html lang="en">
 <head>
@@ -72,12 +73,12 @@ body { margin: 0; font-family: var(--font); color: var(--ink); }
     <article class="page">
       <div class="tape" aria-hidden="true"></div>
       <div class="month"><h3>June</h3><span class="dates">1 to 30 Jun</span></div>
-      <p class="headline">The big MR month.</p>
+      <p class="headline">The month the new queue went live.</p>
       <ul>
-        <li><mark>138 commits</mark> over <mark>20 active days</mark>.</li>
-        <li>Busiest day: 18 June, <mark>21 commits</mark>.</li>
-        <li>Biggest MR of the month: "Move offers to the new queue", <mark>1,940 lines</mark> changed.</li>
-        <li><mark>13 reviews</mark> done, <mark>3.4 h</mark> to my first response (median).</li>
+        <li>Moved offers to the new queue, in one MR of <mark>1,940 lines</mark>. My reviewers have forgiven me. Mostly.</li>
+        <li>A retry for offer imports that fail at night.</li>
+        <li><mark>138 commits</mark>, <mark>21</mark> of them on 18 June alone.</li>
+        <li><mark>13 reviews</mark> done, first reply in <mark>3.4 h</mark> (median).</li>
       </ul>
       <div class="note">
         <div class="stamp"><div><b>500th</b><span>commit of</span><span>2026</span><span>18 Jun</span></div></div>
@@ -88,24 +89,23 @@ body { margin: 0; font-family: var(--font); color: var(--ink); }
     <article class="page amber">
       <div class="tape" aria-hidden="true"></div>
       <div class="month"><h3>July and August</h3><span class="dates">1 Jul to 31 Aug</span></div>
-      <p class="headline">A slow July, a busier August.</p>
+      <p class="headline">Price alerts, after a quiet July.</p>
       <ul>
+        <li>Price alerts for saved offers, live by the end of August.</li>
         <li><mark>6 commits</mark> in July, then <mark>48</mark> in August.</li>
-        <li>First MRs this year in <mark>2 repos</mark>: offer-feed and price-alerts.</li>
         <li><mark>8 MRs</mark> merged, all in August.</li>
       </ul>
-      <div class="note"><b>Good deed:</b> <mark>5</mark> of the MRs I reviewed came from another team. Cross-border reviews, no passport needed.</div>
+      <div class="note"><b>Good deed:</b> <mark>9 reviews</mark> in August, one more than my own <mark>8 MRs</mark>. Fair trade.</div>
     </article>
 
     <article class="page lilac">
       <div class="tape" aria-hidden="true"></div>
       <div class="month"><h3>September</h3><span class="dates">1 to 30 Sep</span></div>
-      <p class="headline">Talking to agents.</p>
+      <p class="headline">A new offer search, typed with agents.</p>
       <ul>
-        <li><mark>611 prompts</mark> to agents, more than any other month.</li>
-        <li>I typed "why" <mark>58 times</mark>.</li>
+        <li>Rebuilt the offer search on the new index.</li>
+        <li><mark>611 prompts</mark> to agents, my most of any month, and <mark>58</mark> of them asked why.</li>
         <li><mark>164 commits</mark> and <mark>27 MRs</mark> merged.</li>
-        <li>My quickest month for reviews: <mark>1.8 h</mark> to my first response (median).</li>
       </ul>
       <div class="note"><b>Wish:</b> an October where the agents ask <em>me</em> why, for once.</div>
     </article>

@@ -4,9 +4,9 @@
 // The persona and the year title come from the page writer, in share_text.json.
 // Each is checked first: its numbers must come from the stats files, and it names no ticket or colleague.
 // Usage: make_share.mjs
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CFG, SITE, TICKET, fail, latest } from './common.mjs';
+import { CFG, SITE, TICKET, fail, latest, writePage } from './common.mjs';
 
 const isGithub = SITE.type === 'github';
 const REQUEST_WORD = isGithub ? 'PR' : 'MR';
@@ -127,8 +127,7 @@ const data = {
 const PLACEHOLDER = 'const DATA = {/* filled by make_share.mjs */};';
 const page = readFileSync(join(import.meta.dirname, '..', 'templates', 'share.html'), 'utf8');
 if (page.split(PLACEHOLDER).length !== 2) throw new Error(`The template needs exactly one ${PLACEHOLDER}`);
-mkdirSync('share', { recursive: true });
 const dataJson = JSON.stringify(data).replaceAll('<', '\\u003c'); // no value can close the script tag
 // A replacer function, so a $ in the data is not read as a replace pattern
-writeFileSync('share/pass.html', page.replace(PLACEHOLDER, () => `const DATA = ${dataJson};`));
+writePage('share', 'pass.html', page.replace(PLACEHOLDER, () => `const DATA = ${dataJson};`));
 console.log('share/pass.html', JSON.stringify(data));

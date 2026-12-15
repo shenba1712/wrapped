@@ -3,9 +3,9 @@
 A skill that builds a private "Wrapped" year in review from your own work.
 It reads GitLab or GitHub, Jira, Confluence, Google Calendar and local Claude Code sessions, then makes one of two pages:
 
-- **Personal page** (`wrapped`): your year in numbers, a monthly journal, fun facts, a forecast, and a boarding pass you
+- **Personal page** (`/wrapped`): your year in numbers, a monthly journal, fun facts, a forecast, and a boarding pass you
   can copy or save to share.
-- **No-code page** (`wrapped nocode`): from Jira, Confluence and the calendar only, for people who don't write code.
+- **No-code page** (`/wrapped nocode`): from Jira, Confluence and the calendar only, for people who don't write code.
 
 Pages are published private to you. Sharing is up to you.
 
@@ -23,7 +23,7 @@ Copy or symlink this folder into your skills folder:
 
     ln -s "$(pwd)" ~/.claude/skills/wrapped
 
-Then ask Claude for "wrapped". The full procedure is in `SKILL.md`.
+Then run `/wrapped` in Claude Code. The full procedure is in `SKILL.md`.
 
 The GitHub path is tested against fixtures only, not yet run on real GitHub.
 
