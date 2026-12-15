@@ -193,7 +193,8 @@ test('months run in calendar order: October comes after September', () => {
   const folder = workFolder({
     mine: {
       authored: [change('org/api#1', {
-        state: 'opened', created: '2026-09-10T09:00:00Z', merged: null, commits: [commit('a1', '2026-09-10T08:00:00Z'), commit('a2', '2026-10-02T08:00:00Z')],
+        state: 'opened', created: '2026-09-10T09:00:00Z', merged: null,
+        commits: [commit('a1', '2026-09-10T08:00:00Z'), commit('a2', '2026-10-02T08:00:00Z')],
       })],
       reviewed: [], activity_times: [], diffs: { a1: [], a2: [] },
     },

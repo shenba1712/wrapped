@@ -5,8 +5,8 @@
 // data/mine.json is optional: without it, the commits-per-meeting-day numbers are left out (the no-code mode).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
-  Counter, tally, rank, byMonth, count, median, hoursBetween, inWindow, load, loc, maxTuple, earliest, ownCommits, pct, round,
-  sum, words, writeStats,
+  Counter, tally, rank, byMonth, count, median, hoursBetween, inWindow, load, loc, maxTuple, earliest, ownCommits,
+  pct, round, sum, words, writeStats,
 } from './common.mjs';
 
 const DAY_MS = 86_400_000;

@@ -90,7 +90,8 @@ const names = [...new Set([
   ...me.emoji_received.map(([, name]) => name),
   ...Object.values(CFG.names ?? {}),
 ].map(name => name.split(/\s+/)[0])
-  .filter(first => first.replace(/[^\p{L}]/gu, '').length >= 3 && first.toLowerCase() !== CFG.me.first_name?.toLowerCase()))];
+  .filter(first => first.replace(/[^\p{L}]/gu, '').length >= 3
+    && first.toLowerCase() !== CFG.me.first_name?.toLowerCase()))];
 const repos = [...new Set([...me.mrs.by_project, ...me.diff.added_by_repo].map(([repo]) => repo))];
 
 const problems = [];
