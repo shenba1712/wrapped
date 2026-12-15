@@ -152,6 +152,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; background: rgb
 }
 
 /* Jira */
+.split div:nth-child(3n+2) { background: var(--lilac-light); }
+.split div:nth-child(3n+3) { background: var(--amber); }
 .split { display: flex; height: 56px; border-radius: 12px; overflow: hidden; margin: 18px 0 8px; font-weight: 700; }
 .split div { display: flex; align-items: center; padding-inline: 14px; white-space: nowrap; color: var(--ink); background: var(--orange-light); }
 .away { margin-top: 36px; background: rgb(255 255 255 / .08); border-radius: 16px; padding: 24px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 24px; align-items: center; }
@@ -234,7 +236,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; background: rgb
     <div>
       <h2>Lines: added beats removed</h2>
       <p class="lede" data-t="linesLede"></p>
-      <div class="nums wide" style="margin-top:20px" data-t="linesBig"></div>
+      <div class="nums wide" style="margin-top:20px" id="linesNums" data-need="linesNums"></div>
     </div>
     <div>
       <h3>Lines added, by language</h3>
@@ -286,9 +288,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; background: rgb
   <div class="in">
     <h2 data-t="jiraTitle"></h2>
     <p class="lede" data-t="jiraLede"></p>
-    <div data-t="jiraSplit"></div>
+    <div id="jiraSplit" data-need="jiraSplit"></div>
     <div class="cards" id="jiraNums"></div>
-    <div class="away" data-t="jiraAway"></div>
+    <div class="away" id="jiraAway" data-need="jiraAway"></div>
   </div>
 </section>
 
@@ -329,26 +331,28 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; background: rgb
 <script>
 {
 /* page_data.json keys. A section shows only when its key has content.
-   text: {slot: HTML}, for each data-t slot above (who, persona, personaWhy, weekdayNote, typesNote, linesLede, ...)
+   text: {slot: plain text}, for each data-t slot above (who, persona, personaWhy, weekdayNote, typesNote, linesLede, ...);
+     the page escapes it, and `nike.com` in backticks is shown as code
    commit: the year as one commit message
    quiz: [[question, [options], answer, where the answer is shown]]
    journal: [{month, dates, headline, entries: [text], note: [kind, text], tone?, stamp?: [title, line...]}];
      in entries and notes, [12 commits] is highlighted; tone is amber, lilac or sand (the default is orange)
    bars, [[label, count]]: weekdays, types, langs, repos, ci, models
-   numbers, [[big, label]]: nums, voice, agentNums
+   numbers, [[big, label]]: nums, voice, agentNums, linesNums
    cards, [[big, title, text]]: how, cal, conf, facts, people
    facts, [[big, text]]: ciFacts, voiceFacts, agentFacts; jiraNums: [[big, text]]
    forecast: [[head, text]]
-   colours for inline styles, light ones that ink reads on, as CSS variables: --orange-light, --amber, --lilac-light, --cream, --amber-pale */
+   jiraSplit: [[label, count]], the parts of one bar; jiraAway: [big, title, text] */
 const D = JSON.parse(document.getElementById('data').textContent);
+const coded = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const marked = s => esc(s).replace(/\[([^\]]+)\]/g, '<mark>$1</mark>'); // journal counts: [12 commits]
 const $ = id => document.getElementById(id);
 const at = path => path.split('.').reduce((o, k) => o?.[k], D);
 const has = need => need.split('|').some(path => { const v = at(path); return Array.isArray(v) ? v.length > 0 : !!v; });
 document.querySelectorAll('[data-need]').forEach(el => { if (!has(el.dataset.need)) el.remove(); });
-// Text slots hold the builder's own HTML (code, marks); an empty slot is removed
-document.querySelectorAll('[data-t]').forEach(el => { const v = D.text?.[el.dataset.t]; if (v) el.innerHTML = v; else el.remove(); });
+// Text slots quote other people's words (Jira summaries, review comments), so they are escaped; an empty slot is removed
+document.querySelectorAll('[data-t]').forEach(el => { const v = D.text?.[el.dataset.t]; if (v) el.innerHTML = coded(v); else el.remove(); });
 const fill = (id, key, render) => { if ($(id) && D[key]?.length) $(id).innerHTML = render(D[key]); };
 const nf = n => n.toLocaleString('en-US');
 // The longest bar is highlighted
@@ -399,6 +403,9 @@ fill('models', 'models', bars);
 fill('agentFacts', 'agentFacts', facts);
 fill('cal', 'cal', cards);
 fill('conf', 'conf', cards);
+fill('linesNums', 'linesNums', nums);
+fill('jiraSplit', 'jiraSplit', rows => `<div class="split" role="img" aria-label="${esc(rows.map(([label, n]) => `${nf(n)} ${label} tickets`).join(', '))}">${rows.map(([label, n]) => `<div style="flex:${Number(n)}">${esc(label)} ${nf(n)}</div>`).join('')}</div>`);
+fill('jiraAway', 'jiraAway', ([big, title, text]) => `<div class="big">${esc(big)}</div><div><h3>${esc(title)}</h3><p>${esc(text)}</p></div>`);
 fill('units', 'facts', cards);
 fill('people', 'people', cards);
 fill('jiraNums', 'jiraNums', rows => rows.map(([big, text]) => `<div class="card"><div class="big">${esc(big)}</div><p>${esc(text)}</p></div>`).join(''));
