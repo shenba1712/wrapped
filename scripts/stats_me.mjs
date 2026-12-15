@@ -4,7 +4,7 @@ import { basename, extname } from 'node:path';
 import {
   ME, LOCKFILES, LANGUAGE_BY_EXT, load, loc, inWindow, isBot, isReview, median, mean, fail,
   countLines, ownCommits, Counter, tally, rank, byKey, compare, compareTuples, maxTuple, earliest, latest, round, sum,
-  count, pct, daysBetween, hoursBetween, displayName, padMonth, writeStats,
+  count, pct, daysBetween, hoursBetween, displayName, writeStats,
 } from './common.mjs';
 
 const mineData = load('mine');
@@ -29,7 +29,7 @@ stats.commits = {
   total: commits.size,
   by_hour: byKey(tally(commitTimes, time => time.hour)),
   by_weekday: rank(tally(commitTimes, time => time.dayShort)),
-  by_month: byKey(tally(commitTimes, padMonth)),
+  by_month: byKey(tally(commitTimes, time => time.yearMonth)),
   types: rank(tally(commitList, commit => commitType(commit.title))),
   night_types_22_6: rank(tally(nightCommits, commit => commitType(commit.title)), 5),
   conventional_pct: pct(count(commitList, commit => CONVENTIONAL.has(commitType(commit.title))), commits.size),
@@ -70,7 +70,7 @@ stats.mrs = {
   opened: authored.length,
   merged: merged.length,
   by_project: rank(tally(authored, change => change.repo), 10),
-  by_month: byKey(tally(authored, change => padMonth(loc(change.created)))),
+  by_month: byKey(tally(authored, change => loc(change.created).yearMonth)),
   most_discussed: authored.map(change => [commentCount(change), change.title])
     .sort((a, b) => b[0] - a[0] || compare(a[1], b[1])).slice(0, 3),
   template_syncs: [syncs.length, new Set(syncs.map(change => change.repo_path)).size],
@@ -295,20 +295,20 @@ stats.jira_lead = {
 // Per month, for the journal on the personal page. A month shows when anything happened in it.
 // An MR counts in the month it was opened (its pipelines too: a pipeline is dated only through its MR),
 // a merge in the month it was merged, a review in the month of the action, a first response in the month it was given.
-const commitTimesByMonth = Object.groupBy(commitTimes, padMonth);
-const activityTimesByMonth = Object.groupBy(activityTimes, padMonth);
-const openedByMonth = Object.groupBy(authored, change => padMonth(loc(change.created)));
-const mergedCountByMonth = tally(merged, change => padMonth(loc(change.merged)));
+const commitTimesByMonth = Object.groupBy(commitTimes, time => time.yearMonth);
+const activityTimesByMonth = Object.groupBy(activityTimes, time => time.yearMonth);
+const openedByMonth = Object.groupBy(authored, change => loc(change.created).yearMonth);
+const mergedCountByMonth = tally(merged, change => loc(change.merged).yearMonth);
 const reviewedCountByMonth = tally(reviewedWithActions.flatMap(entry =>
-  [...new Set(entry.actions.map(action => padMonth(loc(action.at))))]));
-const firstResponsesByMonth = Object.groupBy(firstResponses, response => padMonth(response.at));
+  [...new Set(entry.actions.map(action => loc(action.at).yearMonth))]));
+const firstResponsesByMonth = Object.groupBy(firstResponses, response => response.at.yearMonth);
 // The month of the first MR the runner opened in each repo
 const firstChangeByRepo = new Map();
 for (const change of [...authored].sort((a, b) => loc(a.created) - loc(b.created))) {
   if (!firstChangeByRepo.has(change.repo)) firstChangeByRepo.set(change.repo, change);
 }
 const firstReposByMonth = Object.groupBy([...firstChangeByRepo.keys()],
-  repo => padMonth(loc(firstChangeByRepo.get(repo).created)));
+  repo => loc(firstChangeByRepo.get(repo).created).yearMonth);
 const monthKeys = new Set([...Object.keys(commitTimesByMonth), ...Object.keys(activityTimesByMonth),
   ...Object.keys(openedByMonth), ...mergedCountByMonth.keys(), ...reviewedCountByMonth.keys()]);
 stats.months = Object.fromEntries([...monthKeys].sort().map(month => {

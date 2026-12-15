@@ -142,7 +142,6 @@ const wallClockFormat = new Intl.DateTimeFormat('en-US', {
 const pad = number => String(number).padStart(2, '0');
 
 /** The month of a LocalTime as "01" to "12". */
-export const padMonth = time => pad(time.month);
 
 /** The wall clock in the config time zone at an instant, as if that wall clock were UTC. Used for the date fields. */
 function wallClockMs(instantMs) {

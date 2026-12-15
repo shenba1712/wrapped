@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { homedir } from 'node:os';
 import {
-  Counter, tally, rank, inWindow, load, loc, round, sum, compare, words, padMonth, writeStats,
+  Counter, tally, rank, inWindow, load, loc, round, sum, compare, words, writeStats,
 } from './common.mjs';
 
 const root = `${homedir()}/.claude/projects`;
@@ -79,7 +79,7 @@ if (existsSync('data/mine.json')) {
   mergedCountByRepo.addAll(mergedChanges.map(change => change.repo));
 }
 const countMatches = (texts, regex) => sum(texts.map(text => (text.match(regex) ?? []).length));
-const promptsByMonth = Object.groupBy(typed, ([time]) => padMonth(time));
+const promptsByMonth = Object.groupBy(typed, ([time]) => time.yearMonth);
 const firstWords = prompts.map(prompt => words(prompt)[0].replace(/^[.,:]+|[.,:]+$/g, ''));
 const activeDays = [...new Set(typed.map(([time]) => time.date))].sort();
 const stats = {

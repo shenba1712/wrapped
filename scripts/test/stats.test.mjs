@@ -97,9 +97,9 @@ test('edge data from a real run: stats_me exits 0 and reads it', () => {
   assert.deepEqual([me.mrs.opened, me.mrs.merged, me.ci.pipelines], [2, 1, 1]); // the closed change is not merged
   assert.equal(me.diff.too_large_files, 1);
   assert.deepEqual([me.reviews_done.mrs, me.reviews_done.comments, me.reviews_done.comment_chars_mean], [1, 1, 0]);
-  assert.deepEqual(Object.keys(me.months), ['03']);
-  assert.deepEqual([me.months['03'].commits, me.months['03'].mrs_opened], [me.commits.total, me.mrs.opened]);
-  assert.equal(me.months['03'].review_first_response_median_h, null); // the one review was not asked for
+  assert.deepEqual(Object.keys(me.months), ['2026-03']);
+  assert.deepEqual([me.months['2026-03'].commits, me.months['2026-03'].mrs_opened], [me.commits.total, me.mrs.opened]);
+  assert.equal(me.months['2026-03'].review_first_response_median_h, null); // the one review was not asked for
 });
 
 const DAY_MS = 86_400_000;
@@ -161,31 +161,52 @@ test('stats_me months: commits, MRs, reviews and pipelines per month', () => {
   runScripts(folder, ['stats_me']);
 
   const { months } = readStats(folder, 'me');
-  assert.deepEqual(Object.keys(months), ['01', '02', '03', '04']);
+  assert.deepEqual(Object.keys(months), ['2026-01', '2026-02', '2026-03', '2026-04']);
   const { commits, mrs } = readStats(folder, 'me');
   const sumOf = key => Object.values(months).reduce((total, month) => total + month[key], 0);
   assert.deepEqual([sumOf('commits'), sumOf('mrs_opened')], [commits.total, mrs.opened]);
   const noMrs = { mrs_opened: 0, mrs_merged: 0, first_mr_in_repo: [], biggest_mr: null };
   assert.deepEqual(months, {
-    '01': {
+    '2026-01': {
       commits: 3, active_days: 2, busiest_day: ['2026-01-10', 2], mrs_opened: 2, mrs_merged: 1,
       first_mr_in_repo: ['api', 'web'], biggest_mr: [300, 'fix B'],
       reviews_done: 0, review_first_response_median_h: null, failed_pipelines: 2,
     },
-    '02': { // api is not a first again; A merged here; the review of x#1 counts here and in March
+    '2026-02': { // api is not a first again; A merged here; the review of x#1 counts here and in March
       commits: 0, active_days: 1, busiest_day: null, mrs_opened: 1, mrs_merged: 1,
       first_mr_in_repo: [], biggest_mr: [15, 'chore C'],
       reviews_done: 2, review_first_response_median_h: 4, failed_pipelines: 0,
     },
-    '03': {
+    '2026-03': {
       commits: 0, active_days: 0, busiest_day: null, ...noMrs,
       reviews_done: 2, review_first_response_median_h: 1.5, failed_pipelines: 0,
     },
-    '04': {
+    '2026-04': {
       commits: 1, active_days: 1, busiest_day: ['2026-04-01', 1], ...noMrs,
       reviews_done: 0, review_first_response_median_h: null, failed_pipelines: 0,
     },
   });
+});
+
+test('months run in calendar order: October comes after September', () => {
+  const commit = (sha, at) => ({ sha, at, title: 'feat: x', mine: true });
+  const folder = workFolder({
+    mine: {
+      authored: [change('org/api#1', {
+        state: 'opened', created: '2026-09-10T09:00:00Z', merged: null, commits: [commit('a1', '2026-09-10T08:00:00Z'), commit('a2', '2026-10-02T08:00:00Z')],
+      })],
+      reviewed: [], activity_times: [], diffs: { a1: [], a2: [] },
+    },
+  });
+  mkdirSync(join(folder, '.claude/projects/repo'), { recursive: true });
+  writeFileSync(join(folder, '.claude/projects/repo/s1.jsonl'), ['2026-09-10T10:00:00Z', '2026-10-02T10:00:00Z']
+    .map((timestamp, i) => JSON.stringify({
+      type: 'user', uuid: `u${i}`, timestamp, sessionId: 's1', cwd: '/work/repo', message: { content: 'ship it' },
+    })).join('\n'));
+  runScripts(folder, ['stats_me', 'scan_agents']);
+
+  assert.deepEqual(Object.keys(readStats(folder, 'me').months), ['2026-09', '2026-10']);
+  assert.deepEqual(Object.keys(readStats(folder, 'agents').by_month), ['2026-09', '2026-10']);
 });
 
 test('scan_agents by_month: typed prompts and "why" words per month', () => {
@@ -203,7 +224,7 @@ test('scan_agents by_month: typed prompts and "why" words per month', () => {
   runScripts(folder, ['scan_agents']);
 
   const stats = readStats(folder, 'agents');
-  assert.deepEqual(stats.by_month, { '03': { prompts: 2, why: 1 }, '04': { prompts: 1, why: 0 } });
+  assert.deepEqual(stats.by_month, { '2026-03': { prompts: 2, why: 1 }, '2026-04': { prompts: 1, why: 0 } });
   assert.equal(stats.words.why, 1);
 });
 
