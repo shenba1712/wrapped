@@ -4,7 +4,7 @@
 // status names, so any workflow works.
 import { existsSync } from 'node:fs';
 import {
-  CFG, load, loc, inWindow, median, round, sum, count, pct, Counter, tally, rank, byKey, compare, earliest, latest,
+  CFG, load, loc, inWindow, median, round, sum, count, pct, Counter, tally, rank, byMonth, compare, earliest, latest,
   fail, daysBetween, secondsBetween, writeStats,
 } from './common.mjs';
 
@@ -36,8 +36,11 @@ const stats = {
     by_type: rank(tally(jira, ticket => ticket.type ?? null)),
     by_status: rank(tally(jira, ticket => ticket.status)),
     by_label: rank(tally(jira.flatMap(ticket => ticket.labels ?? [])), 3),
-    created_by_month: byKey(tally(jira.filter(ticket => inWindow(ticket.created)),
-      ticket => createdAt(ticket).yearMonth)),
+    by_month: byMonth({
+      created: tally(jira.filter(ticket => inWindow(ticket.created)), ticket => createdAt(ticket).yearMonth),
+      resolved: tally(jira.filter(ticket => ticket.resolved && inWindow(ticket.resolved)),
+        ticket => loc(ticket.resolved).yearMonth),
+    }),
     busiest_created_day: [busiestDay, busiestCount],
     first: jira.length ? earliest(jira, createdAt).key : null,
     latest: jira.length ? latest(jira, createdAt).key : null,

@@ -5,7 +5,7 @@
 // data/mine.json is optional: without it, the commits-per-meeting-day numbers are left out (the no-code mode).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
-  Counter, tally, rank, count, median, hoursBetween, inWindow, load, loc, maxTuple, earliest, ownCommits, pct, round,
+  Counter, tally, rank, byMonth, count, median, hoursBetween, inWindow, load, loc, maxTuple, earliest, ownCommits, pct, round,
   sum, words, writeStats,
 } from './common.mjs';
 
@@ -43,6 +43,10 @@ const stats = {
     organized: count(meetings, event => event.organizer_self),
     biggest: groupMeetings.length ? maxTuple(groupMeetings.map(event => [event.attendees, event.summary])) : null,
     most_repeated: rank(tally(groupMeetings, event => event.summary), 5),
+    by_month: byMonth({
+      meetings: tally(meetings, event => loc(event.start).yearMonth),
+      meeting_hours: tally(meetings, event => loc(event.start).yearMonth, hours),
+    }),
   },
 };
 if (hasCode) {
@@ -76,6 +80,8 @@ stats.confluence = {
   comments_with_question: count(comments, doc => doc.text.includes('?')),
   shortest_comment: comments.length ? earliest(comments.map(doc => doc.text), text => text.length) : null,
   comment_words_median: median(comments.map(doc => words(doc.text).length)),
+  // Comments only: a page's date is its latest edit by anyone, so it does not say when the runner worked on it
+  by_month: byMonth({ comments: tally(comments, doc => loc(doc.modified).yearMonth) }),
 };
 writeStats('stats_meetings_docs.json', stats);
 console.log(JSON.stringify(stats, null, 1));

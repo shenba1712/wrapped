@@ -119,6 +119,14 @@ export function tally(items, keyOf = item => item, weightOf = () => 1) {
   return counter;
 }
 
+/** {'YYYY-MM': {name: number}} from counters keyed by month: months in order, every name in every month (0 if
+ * none), one decimal. */
+export function byMonth(counterByName) {
+  const months = [...new Set(Object.values(counterByName).flatMap(counter => [...counter.keys()]))].sort();
+  return Object.fromEntries(months.map(month => [month, Object.fromEntries(Object.entries(counterByName)
+    .map(([name, counter]) => [name, round(counter.get(month) ?? 0, 1)]))]));
+}
+
 /** [key, count] pairs, highest count first, ties by key. The order never depends on the order of the data. */
 export function rank(counter, limit) {
   const ranked = [...counter].sort((a, b) => b[1] - a[1] || compare(a[0], b[0]));

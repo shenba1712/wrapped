@@ -209,6 +209,47 @@ test('months run in calendar order: October comes after September', () => {
   assert.deepEqual(Object.keys(readStats(folder, 'agents').by_month), ['2026-09', '2026-10']);
 });
 
+// The journal can use only what each source dates: a Confluence page's date is its latest edit by anyone, so only
+// the runner's comments count per month
+test('Jira, calendar and Confluence by month: what each source can date, months in order', () => {
+  const ticket = (key, status, created, resolved) =>
+    ({ key, summary: 'x', type: 'Task', status, created, resolved, labels: [], priority: 'Medium' });
+  const folder = workFolder({
+    jira: [
+      ticket('ABC-1', 'Done', '2026-10-05T09:00:00.000+0200', '2026-10-20T09:00:00.000+0200'),
+      ticket('ABC-2', 'Done', '2026-09-03T09:00:00.000+0200', '2026-09-30T23:30:00.000+0000'), // 1 Oct in Berlin
+      ticket('ABC-3', 'To Do', '2026-09-10T09:00:00.000+0200', null),
+      ticket('ABC-4', 'Done', '2025-12-01T09:00:00.000+0100', '2025-12-02T09:00:00.000+0100'), // last year: left out
+    ],
+    jira_status_categories: { Done: 'done', 'To Do': 'new' },
+    confluence: [
+      { type: 'comment', title: 'Re: Plan', modified: '2026-09-10T10:00:00.000Z', text: 'ok?' },
+      { type: 'comment', title: 'Re: Plan', modified: '2026-10-02T10:00:00.000Z', text: 'done' },
+      { type: 'page', title: 'Plan', modified: '2026-10-01T10:00:00.000Z', text: null },
+    ],
+  });
+  const meeting = (start, end, me = 'accepted') => JSON.stringify({
+    id: start, summary: 'Sync', start, end, type: 'DEFAULT', status: 'confirmed', me, organizer_self: false,
+    attendees: 3, recurring: false, free: false, meet: true,
+  });
+  mkdirSync(join(folder, 'data/calendar'));
+  writeFileSync(join(folder, 'data/calendar/2026-09.jsonl'), [
+    meeting('2026-09-14T10:00:00+02:00', '2026-09-14T11:00:00+02:00'),
+    meeting('2026-09-15T10:00:00+02:00', '2026-09-15T10:30:00+02:00'),
+    meeting('2026-10-06T10:00:00+02:00', '2026-10-06T12:00:00+02:00'),
+    meeting('2026-10-07T10:00:00+02:00', '2026-10-07T12:00:00+02:00', 'declined'), // not attended: left out
+  ].join('\n'));
+  runScripts(folder, ['stats_jira', 'stats_meetings_docs']);
+
+  assert.deepEqual(readStats(folder, 'jira').jira.by_month,
+    { '2026-09': { created: 2, resolved: 0 }, '2026-10': { created: 1, resolved: 2 } });
+  const { calendar, confluence } = readStats(folder, 'meetings_docs');
+  assert.deepEqual(calendar.by_month,
+    { '2026-09': { meetings: 2, meeting_hours: 1.5 }, '2026-10': { meetings: 1, meeting_hours: 2 } });
+  assert.deepEqual(confluence.by_month, { '2026-09': { comments: 1 }, '2026-10': { comments: 1 } });
+  assert.deepEqual(Object.keys(confluence.by_month), ['2026-09', '2026-10']);
+});
+
 test('scan_agents by_month: typed prompts and "why" words per month', () => {
   const prompt = (uuid, timestamp, text) => JSON.stringify({
     type: 'user', uuid, timestamp, sessionId: 's1', cwd: '/work/repo', message: { content: text },
