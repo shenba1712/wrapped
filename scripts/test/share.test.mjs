@@ -7,13 +7,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const CONFIG = { year: 2026, until: '2026-12-13', tz: 'Europe/Berlin', me: { username: 'me', first_name: 'Sam' } };
+const CONFIG = {
+  year: 2026, until: '2026-12-13', tz: 'Europe/Berlin', me: { username: 'me', first_name: 'Sam' },
+  names: { 'me.two': 'Sam Smith', 'gwen.h': 'Gwendolyn Hart' },
+};
 
 const MR_TITLE = 'ABC-77 Rework the secret billing flow';
 const statsMe = (overrides = {}) => ({
   commits: { total: 1234, by_hour: [[9, 40], [14, 90], [22, 10]], longest_workday_streak: { workdays: 12, ends: '2026-05-08' } },
-  mrs: { merged: 56 },
-  diff: { added: 84210, removed: 31002, languages: [['TypeScript', 70000], ['Markdown', 900]] },
+  mrs: { merged: 56, by_project: [['collections-service', 30]] },
+  diff: {
+    added: 84210, removed: 31002, languages: [['TypeScript', 70000], ['Markdown', 900]],
+    added_by_repo: [['collections-service', 60000], ['od-agent-skills', 9000]],
+  },
   reviews_done: { speed: { tier: 'Under 4 hours' }, authors_reviewed: [['Dana Lee', 2]] },
   review_of_mine: {
     commenters: [['Carlos Ruiz', 3]], reviewers: [['Brigitte Schmidt', 4]], resets_by_reviewer: [['fgruber', 2]],
@@ -89,8 +95,8 @@ test('no agents data: the card still comes out, with no prompt count', () => {
 test('a person with small numbers still gets a card, with no height fact', () => {
   const me = statsMe({
     commits: { total: 3, by_hour: [[10, 3]], longest_workday_streak: { workdays: 1, ends: '2026-02-02' } },
-    mrs: { merged: 0 },
-    diff: { added: 40, removed: 2, languages: [['Markdown', 40]] },
+    mrs: { merged: 0, by_project: [] },
+    diff: { added: 40, removed: 2, languages: [['Markdown', 40]], added_by_repo: [['notes', 40]] },
   });
   const run = runShare({ me, shareText: withTitle('feat(2026): 3 commits') });
   assert.equal(run.status, 0, run.stderr);
@@ -127,6 +133,13 @@ test('a colleague named in the stats is rejected, whichever list holds the name'
 });
 
 test('a number from the calendar needs stats_meetings_docs.json', () => {
+test('a repo name or a teammate from config names is rejected, the runner\'s own name is not', () => {
+  rejected(runShare({ shareText: withTitle('feat(collections-service): 56 merges') }), 'collections-service');
+  rejected(runShare({ shareText: { ...SHARE_TEXT, persona: 'The OD-Agent-Skills Tutor' } }), 'od-agent-skills');
+  rejected(runShare({ shareText: withTitle('56 merges with Gwendolyn') }), 'Gwendolyn');
+  assert.equal(runShare({ shareText: withTitle('Sam merged 56 MRs') }).status, 0);
+});
+
   const shareText = withTitle('41.5 h of meetings');
   assert.equal(runShare({ shareText }).status, 0);
   rejected(runShare({ shareText, meetings: null }), '41.5');
@@ -150,7 +163,9 @@ test('all problems come in one message', () => {
   rejected(run, 'SEOF-12', '9999', 'Carlos');
 });
 
-const withLinesAdded = added => statsMe({ diff: { added, removed: 2, languages: [['TypeScript', added]] } });
+const withLinesAdded = added => statsMe({
+  diff: { added, removed: 2, languages: [['TypeScript', added]], added_by_repo: [['api', added]] },
+});
 const heightFor = added => dataIn(runShare({ me: withLinesAdded(added) }).page).HEIGHT;
 
 test('no share_text.json: the message gives the shape and the limits', () => {

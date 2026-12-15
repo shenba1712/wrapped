@@ -46,9 +46,12 @@ function numbersIn(value) {
   return [];
 }
 
-/** Problems with one piece of text: a ticket key, a number that is in no stats file, a colleague's first name.
- * allowedNumbers: strings, each in its plain and its en-US form. names: first names to keep off the card. */
-function checkText(text, allowedNumbers, names) {
+const wholeWordIn = (text, word) => new RegExp(
+  `(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(text);
+
+/** Problems with one piece of text: a ticket key, a number that is in no stats file, a colleague's first name, a repo.
+ * allowedNumbers: strings, each in its plain and its en-US form. names and repos: words to keep off the card. */
+function checkText(text, allowedNumbers, names, repos) {
   const problems = [];
   const ticket = text.match(TICKET);
   if (ticket) problems.push(`has a Jira ticket key (${ticket[0]})`);
@@ -56,11 +59,8 @@ function checkText(text, allowedNumbers, names) {
     const number = found.replace(/,+$/, ''); // "1,234, then" ends the number before the comma
     if (!allowedNumbers.has(number)) problems.push(`has the number ${number}, which is in no stats file`);
   }
-  for (const name of names) {
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const wholeWord = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'iu');
-    if (wholeWord.test(text)) problems.push(`names a colleague (${name})`);
-  }
+  for (const name of names) if (wholeWordIn(text, name)) problems.push(`names a colleague (${name})`);
+  for (const repo of repos) if (wholeWordIn(text, repo)) problems.push(`names a repo (${repo})`);
   return problems;
 }
 
@@ -81,20 +81,23 @@ const shareText = readJson('share_text.json');
 const meetingsWithoutHoursPerWeek = { ...meetings, calendar: { ...meetings.calendar, hours_per_week: null } };
 const allowedNumbers = new Set([CFG.year, ...[me, agents ?? {}, meetingsWithoutHoursPerWeek].flatMap(numbersIn)]
   .flatMap(number => [String(number), thousands(number)]));
-// The first word of each name, at least 3 letters. emoji_received holds [emoji, name].
+// The first word of each name, at least 3 letters, but never the runner's own. emoji_received holds [emoji, name].
 const names = [...new Set([
   ...me.review_of_mine.commenters.map(([name]) => name),
   ...me.review_of_mine.reviewers.map(([name]) => name),
   ...me.review_of_mine.resets_by_reviewer.map(([name]) => name), // raw usernames
   ...me.reviews_done.authors_reviewed.map(([name]) => name),
   ...me.emoji_received.map(([, name]) => name),
-].map(name => name.split(/\s+/)[0]).filter(first => first.replace(/[^\p{L}]/gu, '').length >= 3))];
+  ...Object.values(CFG.names ?? {}),
+].map(name => name.split(/\s+/)[0])
+  .filter(first => first.replace(/[^\p{L}]/gu, '').length >= 3 && first.toLowerCase() !== CFG.me.first_name?.toLowerCase()))];
+const repos = [...new Set([...me.mrs.by_project, ...me.diff.added_by_repo].map(([repo]) => repo))];
 
 const problems = [];
 const checked = (label, text, maxLength) => {
   if (typeof text !== 'string' || !text.trim()) return problems.push(`${label} must be a non-empty text.`);
   if (text.length > maxLength) problems.push(`${label} is ${text.length} characters, at most ${maxLength}: "${text}"`);
-  for (const problem of checkText(text, allowedNumbers, names)) problems.push(`${label} ${problem}: "${text}"`);
+  for (const problem of checkText(text, allowedNumbers, names, repos)) problems.push(`${label} ${problem}: "${text}"`);
 };
 checked('The persona', shareText.persona, PERSONA_MAX);
 checked('The title', shareText.title, TITLE_MAX);
