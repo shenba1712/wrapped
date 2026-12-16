@@ -251,7 +251,7 @@ test('Jira, calendar and Confluence by month: what each source can date, months 
   assert.deepEqual(Object.keys(confluence.by_month), ['2026-09', '2026-10']);
 });
 
-test('scan_agents by_month: typed prompts and "why" words per month', () => {
+test('scan_agents: typed prompts per month, and their text for the skill to look through', () => {
   const prompt = (uuid, timestamp, text) => JSON.stringify({
     type: 'user', uuid, timestamp, sessionId: 's1', cwd: '/work/repo', message: { content: text },
   });
@@ -266,8 +266,12 @@ test('scan_agents by_month: typed prompts and "why" words per month', () => {
   runScripts(folder, ['scan_agents']);
 
   const stats = readStats(folder, 'agents');
-  assert.deepEqual(stats.by_month, { '2026-03': { prompts: 2, why: 1 }, '2026-04': { prompts: 1, why: 0 } });
-  assert.equal(stats.words.why, 1);
+  assert.deepEqual(stats.by_month, { '2026-03': { prompts: 2 }, '2026-04': { prompts: 1 } });
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'data/prompts.json'), 'utf8')), [
+    { date: '2026-03-10', hour: 11, text: 'Why is the build slow?' },
+    { date: '2026-03-11', hour: 11, text: 'fix the build' },
+    { date: '2026-04-01', hour: 0, text: 'ship it' },
+  ]);
 });
 
 // MR size: the typical and average size, and the size the biggest quarter starts at (nearest rank)

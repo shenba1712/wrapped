@@ -133,8 +133,6 @@ const firstActivity = activityTimes.length ? earliest(activityTimes) : null;
 const assigned = reviewed.filter(entry =>
   entry.asked && entry.author.username !== ME && firstActivity !== null && loc(entry.created) >= firstActivity);
 const assignedWithActions = assigned.filter(entry => entry.actions.length);
-const timesSaid = regex => sum(reviewComments.map(comment => [...comment.toLowerCase().matchAll(regex)].length));
-const wordRegex = word => new RegExp(`\\b${word}\\b`, 'g');
 stats.reviews_done = {
   mrs: reviewedWithActions.length,
   approved: count(reviewedWithActions, entry => hasAction(entry, 'approve')),
@@ -147,16 +145,6 @@ stats.reviews_done = {
     ? round(sum(reviewComments.map(comment => comment.length)) / reviewComments.length)
     : null,
   question_marks: sum(reviewComments.map(comment => comment.split('?').length - 1)),
-  words: {
-    please: timesSaid(wordRegex('please')),
-    however: timesSaid(wordRegex('however')),
-    'for example': timesSaid(/for example/g),
-  },
-  labels: {
-    nth: timesSaid(wordRegex('nth')),
-    nitpick: timesSaid(wordRegex('nit(?:pick)?')),
-    suggestion: timesSaid(wordRegex('suggestion')),
-  },
   emoji_in_comments: rank(tally(
     reviewComments.flatMap(comment => [...comment.matchAll(/:([a-z_+-]+):/g)].map(match => match[1]))), 5),
   authors_reviewed: rank(tally(assignedWithActions.map(entry => entry.author.username)

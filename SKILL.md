@@ -18,7 +18,7 @@ Not set: stop, and tell the runner how to set it in their shell and start again.
 
 Check `node --version` is 24 or newer. Missing or older: stop, and tell the runner to install Node 24 (for example with nvm).
 
-Make a fresh private work folder outside this skill's folder (`mkdir -m 700`), never one from an older run: the scripts ignore its old raw files. Its data holds colleagues' names and comments. Run every script from it as `node <skill dir>/scripts/<name>.mjs`. Scripts read `config.json` there and write to `data/`.
+Make a fresh private work folder outside this skill's folder (`mkdir -m 700`), never one from an older run: the scripts ignore its old raw files. Its data holds colleagues' names and comments, and the runner's prompts to agents. Run every script from it as `node <skill dir>/scripts/<name>.mjs`. Scripts read `config.json` there and write to `data/`.
 
 1. Site and `me`. The site is GitLab or GitHub, from whichever token is set (both set: ask). Self-hosted GitLab or GitHub Enterprise: ask for its address (`site.url`). Then:
    - GitLab: `curl -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" <site url>/api/v4/user` gives `id`, `username`, `email` and `commit_email`; `.../user/emails` gives the rest. Commits count as the runner's only when their author email is in this list.
@@ -49,25 +49,31 @@ Optional config keys: `bots` (filled after the first fetch, see below), `names` 
    - Confluence: CQL `contributor = currentUser() AND lastmodified >= "<year>-01-01"`. Save `data/confluence.json`: `{type, title, modified, text}` (`text` only for the runner's own comments).
    - A source that is not connected: skip it and its sections.
 4. `node <skill dir>/scripts/stats_me.mjs`, `stats_jira.mjs`, `scan_agents.mjs` and `stats_meetings_docs.mjs`. They write `stats_me.json`, `stats_jira.json`, `stats_agents.json` and `stats_meetings_docs.json`.
-5. Write `page_data.json` in the work folder, from those files only. The top of the script in `templates/page.html` lists its keys and their shapes; a section whose key is missing is left out. Every value is plain text: the page escapes it. In `text`, put code in backticks. The page holds:
+5. Write `page_data.json` in the work folder, from those files, and from what your own short scripts count in `data/` where a section says so. The top of the script in `templates/page.html` lists its keys and their shapes; a section whose key is missing is left out. Every value is plain text: the page escapes it. In `text`, put code in backticks. The page holds:
    - Four guesses for the reader, with no intro line: questions whose answers are real numbers further down. The reveal is one short sentence that says the answer and gives it a scale or a twist from the data ("You made 40 docs commits, one in every five."). Never say where on the page the answer is.
    - Title: "Wrapped <year>", not "GitLab Wrapped" or "GitHub Wrapped": the page covers every connected source.
    - Number strip: 8 numbers, 4 from the code site and one from each other connected source (agents, Jira, calendar, Confluence). A missing source gives its slot to the code site.
    - A persona from the strongest pattern. The year as one conventional commit message of at most 70 characters (the boarding pass shows it), in the hero under the persona.
-   - How you work: up to 8 cards on how the runner works (MR size, reviews, commits after review, ticket to first MR, streak). No ratios about a single repo.
+   - How you work: 4, 6 or 8 cards on what is particular to how this runner works. There is no set list of topics: look through the stats files, and count in `data/mine.json` and `data/jira.json`, for what would surprise them about themselves. One page has a long commit streak, another MRs that come in threes, a Tuesday habit or a ticket that took six MRs. Keep a common measure (MR size, waiting time) only when the number says something about this runner. No ratios about a single repo.
    - A section intro says one or two things at most; a chart or card carries the rest.
    - Every card is a fact from the data or an inference drawn from those facts. Never ask the runner for page content, and never claim an aim or reason the data does not show.
-   - MR size: the median merged MR (explain it: the one in the middle when lined up by size) and the average, and one inference the numbers support, such as a few big MRs pulling the average up.
+   - MR size, when a card shows it: the median merged MR (explain it: the one in the middle when lined up by size) and the average, and one inference the numbers support, such as a few big MRs pulling the average up.
    - A big number always says what it counts: "3,702 jobs", never a bare "3,702".
    - A card's text explains its title and its number, nothing else. Name a term (median, Conventional Commits) and say what it means in plain words.
    - A card earns its place by adding something new. Never add a card to fill a row. Grids lay out 4, 6 or 8 cards evenly (6 sit 3 a row); guess-who decks are centred, so any count works.
-   - Say what each number shows, and only that: no causes, habits or outcomes the data can't prove, no filler lines, no jokes about colleagues.
+   - Say what each number shows, and only that: no causes, habits or outcomes the data can't prove, no filler lines, no jokes at a colleague's expense.
    - Each fact once per page. Only the number strip and the guess reveals may share a number with a section; sections below don't restate the strip's numbers.
    - Number sections (Lines, CI, review voice, agents) keep their 2 to 4 strongest facts. A chart shows every bar of 1% or more and folds the rest into one "N others" bar, so the bars add up to the total.
    - Sections from the data sources sit together: the code site, then agents, then Jira, then calendar and Confluence. Random facts, people and the forecast come after them.
-   - Review voice, from reading all of the runner's comments.
+   - Review voice: read all of the runner's review comments (`reviewed[].actions` with `text` in `data/mine.json`) and find what makes them sound like this person: the words, openers, labels and habits they repeat. There is no set list of words.
+   - You and your agents: the same for how the runner talks to agents, from the typed prompts in `data/prompts.json`: a pet phrase, a whole prompt typed again and again, a way to start or end. Find repeats with a script. There is no set list of words here either, so never count "why" or "thanks" just because other pages do.
+   - In both, count what you found with a script, and quote only the runner's own short, harmless words: never a name, a secret or anything private.
    - A forecast for next year from the monthly rates of the busiest full months.
    - Random facts, useless but true, in one section of 8 cards: numbers set next to a real thing people know (a building, a book, a film), oddities only the data would notice (a longest name), and good deeds the data shows (a fast review for someone else, a bug caught in a review). Name each constant next to the number it turns into a picture. No projections ("you would finish X by year Y") and no rates over an assumed working day.
+   - Your people: 4 cards, one colleague each (fewer when fewer stand out). Go looking for what made each person special in the runner's year. There is no fixed list of categories: one page finds who approved the first MR of the year, another who turned up in every month, stood by the biggest MR, answered within minutes or sent the only rocket. Start from `review_of_mine`, `reviews_done.authors_reviewed` and `emoji_received`, then dig in `data/mine.json` with a short script of your own: `authored[].activity` holds who commented or approved and when, for each MR, and `reviewed[]` whose MRs the runner reviewed. Leave out bots, and count every number with the script. The people who did the most for the runner's MRs come first; a one-off story fills a card after them. Each card finds a different kind of thing.
+     - The big line is a fun title you make up for that person, then their name, then the fact with its number and a playful line. Like "Review soulmate", Robin: "Reviewed 12 of your MRs, and you reviewed 9 of theirs. Nobody traded more reviews with you." The example shows the tone; it is not a card every page needs.
+     - A title is a character or a role in a story, never the statistic with a hat on ("Most loyal reviewer", "Chief commenter").
+     - Jovial and warm: each card is a compliment the colleague would laugh at and show around. Never tease them, and never hint at slowness, pickiness, mistakes, too many words or working hours. If the line needs a joke, it is on the runner.
    - Every sentence complete on its own.
    - Page copy never reassures the reader (what is safe, private or left out). Say something warm or playful instead.
    - Review counts and the runner's first-response times (`reviews_done`, `months.*.reviews_done`, their medians) include MRs opened by bots, such as version updates. Never call those MRs other people's or colleagues', or the reviews "for others": say "MRs you reviewed" or "MRs you were asked to review". The number strip label and the first review count in the journal say "bot updates included".
@@ -83,7 +89,7 @@ Optional config keys: `bots` (filled after the first fetch, see below), `names` 
      - A note is kind and about the runner only: the joke is on the runner's own year, never on a colleague or the company. It rests on a number or a fact from its month, shown once: in an entry or in the note. Never advice or a verdict ("keep it that way", "slice it earlier", "a slow start is fine").
      - `months.*.active_days` counts days with any activity on the code site, not days with commits.
      - The journal never shows late-night or weekend counts.
-   - Boarding pass text, for step 6: the persona and the year commit, as on the page. Only the runner's own work and tools: no colleague names or usernames, no ticket keys, no repo, project, MR, meeting or document names. The card is shared outside.
+   - Boarding pass text, for step 6: the persona and the year commit, as on the page. Any number in them comes from a stats file. Only the runner's own work and tools: no colleague names or usernames, no ticket keys, no repo, project, MR, meeting or document names. The card is shared outside.
 6. Boarding pass:
    1. Write `share_text.json` in the work folder: `{"persona": "...", "title": "<year commit, no internal names>"}`.
    2. `node <skill dir>/scripts/make_share.mjs`. It checks the text, then fills `templates/share.html` (the boarding pass) from the stats files into `share/pass.html`, a section for the page.
@@ -103,7 +109,7 @@ For product managers, designers, architects and leaders. No GitLab or GitHub and
 
 ## All modes
 
-- Every number on a page comes from a stats file, or from a data file where a story needs a detail (a date, a title).
+- Every number on a page comes from a stats file, from a data file where a story needs a detail (a date, a title), or from a script that counts it in a data file.
 - Before publishing, a fresh agent (Opus, high) that did not write the page checks every sentence and number against the stats and data files, and lists what is wrong, unsupported or repeated. Fix all of it.
 - Short sentences, simple words. Split a sentence that strings several facts together; keep one that reads as one thought, even if it runs a little long. Never chop text just to cut words.
 - No intro line that only says what a section shows. A line under a heading carries a fact, or is left out.

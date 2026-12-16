@@ -1,17 +1,16 @@
-// Agent usage stats from the runner's local Claude Code session files, into stats_agents.json.
+// Agent usage stats from the runner's local Claude Code session files, into stats_agents.json, and the typed
+// prompts, into data/prompts.json, where the skill looks for the runner's own habits.
 // Reads metadata and the prompts the runner typed. Leaves out pasted text (over 400 characters) and system text.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { homedir } from 'node:os';
 import {
-  Counter, tally, rank, inWindow, load, loc, round, sum, compare, words, writeStats,
+  Counter, tally, rank, inWindow, load, save, loc, round, sum, compare, words, writeStats,
 } from './common.mjs';
 
 const root = `${homedir()}/.claude/projects`;
 const SKIP_PREFIXES = ['Base directory', 'Caveat', 'This session is being continued'];
 const PASTE_CHARS = 400; // longer than this is pasted text, not typed
-const WHY = /\bwhy\b/g;
-const THANKS = /\bthank/g;
 
 // Sorted, so the first file to hold a repeated line is always the same one. Hidden folders and files are skipped.
 const sessionFiles = existsSync(root)
@@ -20,9 +19,9 @@ const sessionFiles = existsSync(root)
     .sort()
   : [];
 
-const sessions = new Set();
-const typed = []; // [LocalTime, lowercased prompt text]
+const typed = []; // [LocalTime, prompt text]
 const seenPrompts = new Set();
+const sessions = new Set();
 const seenResponses = new Set();
 const seenToolUses = new Set();
 const toolCountByName = new Counter();
@@ -67,7 +66,7 @@ for (const file of sessionFiles) {
     if (isSystemText || prompt.length > PASTE_CHARS || seenPrompts.has(entry.uuid)) continue;
     seenPrompts.add(entry.uuid);
     sessions.add(entry.sessionId); // a session counts once the runner types in it
-    typed.push([loc(entry.timestamp), prompt.toLowerCase()]);
+    typed.push([loc(entry.timestamp), prompt]);
     promptCountByRepo.add(basename(entry.cwd || ''));
   }
 }
@@ -78,9 +77,8 @@ if (existsSync('data/mine.json')) {
   const mergedChanges = load('mine').authored.filter(change => change.state === 'merged' && inWindow(change.created));
   mergedCountByRepo.addAll(mergedChanges.map(change => change.repo));
 }
-const countMatches = (texts, regex) => sum(texts.map(text => (text.match(regex) ?? []).length));
 const promptsByMonth = Object.groupBy(typed, ([time]) => time.yearMonth);
-const firstWords = prompts.map(prompt => words(prompt)[0].replace(/^[.,:]+|[.,:]+$/g, ''));
+const firstWords = prompts.map(prompt => words(prompt.toLowerCase())[0].replace(/^[.,:]+|[.,:]+$/g, ''));
 const activeDays = [...new Set(typed.map(([time]) => time.date))].sort();
 const stats = {
   sessions: sessions.size,
@@ -95,11 +93,8 @@ const stats = {
   tools: rank(toolCountByName, 8),
   skills: rank(skillCountByName, 8),
   prompt_hours: rank(tally(typed, ([time]) => time.hour), 3),
-  words: { why: countMatches(prompts, WHY), thanks: countMatches(prompts, THANKS) },
-  by_month: Object.fromEntries(Object.keys(promptsByMonth).sort().map(month => [month, {
-    prompts: promptsByMonth[month].length,
-    why: countMatches(promptsByMonth[month].map(([, prompt]) => prompt), WHY),
-  }])),
+  by_month: Object.fromEntries(Object.keys(promptsByMonth).sort().map(month =>
+    [month, { prompts: promptsByMonth[month].length }])),
   first_words: rank(tally(firstWords), 5),
   prompts_per_merged_mr: [...mergedCountByRepo]
     .filter(([repo]) => promptCountByRepo.get(repo))
@@ -109,5 +104,6 @@ const stats = {
     })
     .sort((a, b) => b[3] - a[3] || compare(a[0], b[0])),
 };
+save('prompts', typed.map(([time, text]) => ({ date: time.date, hour: time.hour, text })));
 writeStats('stats_agents.json', stats);
 console.log(JSON.stringify(stats, null, 1));
