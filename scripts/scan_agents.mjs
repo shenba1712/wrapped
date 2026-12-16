@@ -19,15 +19,13 @@ const sessionFiles = existsSync(root)
     .sort()
   : [];
 
-const typed = []; // [LocalTime, prompt text]
+const sent = []; // every prompt, typed or sent by a script: { entry, prompt }
 const seenPrompts = new Set();
-const sessions = new Set();
 const seenResponses = new Set();
 const seenToolUses = new Set();
 const toolCountByName = new Counter();
 const skillCountByName = new Counter();
 const responseCountByModel = new Counter();
-const promptCountByRepo = new Counter();
 let subagents = 0;
 let interrupts = 0;
 for (const file of sessionFiles) {
@@ -65,12 +63,17 @@ for (const file of sessionFiles) {
     const isSystemText = !prompt || '<['.includes(prompt[0]) || SKIP_PREFIXES.some(prefix => prompt.startsWith(prefix));
     if (isSystemText || prompt.length > PASTE_CHARS || seenPrompts.has(entry.uuid)) continue;
     seenPrompts.add(entry.uuid);
-    sessions.add(entry.sessionId); // a session counts once the runner types in it
-    typed.push([loc(entry.timestamp), prompt]);
-    promptCountByRepo.add(basename(entry.cwd || ''));
+    sent.push({ entry, prompt });
   }
 }
 
+// Claude Code marks a typed prompt with origin "human"; one a script sent has no origin. A version that marks none
+// may be too old to do so, so all its prompts count.
+const versionsWithOrigin = new Set(sent.filter(({ entry }) => entry.origin).map(({ entry }) => entry.version));
+const typedSent = sent.filter(({ entry }) => entry.origin?.kind === 'human' || !versionsWithOrigin.has(entry.version));
+const typed = typedSent.map(({ entry, prompt }) => [loc(entry.timestamp), prompt]);
+const sessions = new Set(typedSent.map(({ entry }) => entry.sessionId)); // a session counts once the runner types in it
+const promptCountByRepo = tally(typedSent, ({ entry }) => basename(entry.cwd || ''));
 const prompts = typed.map(([, prompt]) => prompt);
 const mergedCountByRepo = new Counter();
 if (existsSync('data/mine.json')) {

@@ -251,6 +251,24 @@ test('Jira, calendar and Confluence by month: what each source can date, months 
   assert.deepEqual(Object.keys(confluence.by_month), ['2026-09', '2026-10']);
 });
 
+test('scan_agents: a prompt sent by a script is not typed, unless that version never marks typed prompts', () => {
+  const prompt = (uuid, version, text, origin) => JSON.stringify({
+    type: 'user', uuid, version, origin, timestamp: '2026-03-10T10:00:00Z', sessionId: uuid, cwd: '/work/repo',
+    message: { content: text },
+  });
+  const folder = workFolder({});
+  mkdirSync(join(folder, '.claude/projects/repo'), { recursive: true });
+  writeFileSync(join(folder, '.claude/projects/repo/s1.jsonl'), [
+    prompt('u1', '2.0', 'typed', { kind: 'human' }),
+    prompt('u2', '2.0', 'sent by a script'),
+    prompt('u3', '1.0', 'typed in an old version'),
+  ].join('\n'));
+  runScripts(folder, ['scan_agents']);
+
+  const { typed_prompts, sessions, by_month } = readStats(folder, 'agents');
+  assert.deepEqual([typed_prompts, sessions, by_month], [2, 2, { '2026-03': { prompts: 2 } }]);
+});
+
 test('scan_agents: typed prompts per month, and their text for the skill to look through', () => {
   const prompt = (uuid, timestamp, text) => JSON.stringify({
     type: 'user', uuid, timestamp, sessionId: 's1', cwd: '/work/repo', message: { content: text },
