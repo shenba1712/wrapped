@@ -50,7 +50,7 @@ Optional config keys: `bots` (filled after the first fetch, see below), `names` 
    - A source that is not connected: skip it and its sections.
 4. `node <skill dir>/scripts/stats_me.mjs`, `stats_jira.mjs`, `scan_agents.mjs` and `stats_meetings_docs.mjs`. They write `stats_me.json`, `stats_jira.json`, `stats_agents.json` and `stats_meetings_docs.json`.
 5. Write `page_data.json` in the work folder, from those files only. The top of the script in `templates/page.html` lists its keys and their shapes; a section whose key is missing is left out. Every value is plain text: the page escapes it. In `text`, put code in backticks. The page holds:
-   - Four guesses for the reader, with no intro line: questions whose answers are real numbers further down. The reveal names the section, not the number again.
+   - Four guesses for the reader, with no intro line: questions whose answers are real numbers further down. The reveal is one short sentence that says the answer and gives it a scale or a twist from the data ("You made 40 docs commits, one in every five."). Never say where on the page the answer is.
    - Title: "Wrapped <year>", not "GitLab Wrapped" or "GitHub Wrapped": the page covers every connected source.
    - Number strip: 8 numbers, 4 from the code site and one from each other connected source (agents, Jira, calendar, Confluence). A missing source gives its slot to the code site.
    - A persona from the strongest pattern. The year as one conventional commit message of at most 70 characters (the boarding pass shows it), in the hero under the persona.
@@ -62,7 +62,7 @@ Optional config keys: `bots` (filled after the first fetch, see below), `names` 
    - A card's text explains its title and its number, nothing else. Name a term (median, Conventional Commits) and say what it means in plain words.
    - A card earns its place by adding something new. Never add a card to fill a row. Grids lay out 4, 6 or 8 cards evenly (6 sit 3 a row); guess-who decks are centred, so any count works.
    - Say what each number shows, and only that: no causes, habits or outcomes the data can't prove, no filler lines, no jokes about colleagues.
-   - Each fact once per page. The number strip is the one overview that may repeat; sections below don't restate its numbers.
+   - Each fact once per page. Only the number strip and the guess reveals may share a number with a section; sections below don't restate the strip's numbers.
    - Number sections (Lines, CI, review voice, agents) keep their 2 to 4 strongest facts. A chart shows every bar of 1% or more and folds the rest into one "N others" bar, so the bars add up to the total.
    - Sections from the data sources sit together: the code site, then agents, then Jira, then calendar and Confluence. Random facts, people and the forecast come after them.
    - Review voice, from reading all of the runner's comments.

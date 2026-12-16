@@ -16,6 +16,7 @@
   --amber: #fca326; --amber-pale: #fff1d6;
   --plum: #2b1a4a; --lilac: #8e7cb3; --lilac-light: #d9ccf0; --lilac-pale: #f3eefa;
   --cream: #fff7f0; --sand: #e9d8c0;
+  --right: #1e7b34; --wrong: #c62828; /* guesses: the right answer, and a wrong pick */
   --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -87,7 +88,8 @@ code { font: 14px "Courier Prime", ui-monospace, monospace; background: var(--li
 button { font: 600 15px var(--font); min-height: 44px; padding: 0 18px; border-radius: 999px; cursor: pointer;
   border: 2px solid var(--ink); background: var(--paper); color: var(--ink); }
 button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
-.opts button.ok { background: var(--orange-dark); border-color: var(--orange-dark); color: #fff; }
+.opts button.ok { background: var(--right); border-color: var(--right); color: #fff; }
+.opts button.wrong { background: var(--wrong); border-color: var(--wrong); color: #fff; }
 .opts button.no { opacity: .45; }
 .res { min-height: 24px; margin-top: 10px; font-weight: 600; }
 .score { display: inline-block; margin-top: 18px; padding: 10px 18px; background: var(--ink); color: #fff; border-radius: 999px; font-weight: 600; }
@@ -332,7 +334,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; background: rgb
    text: {slot: plain text}, for each data-t slot above (who, persona, personaWhy, weekdayNote, typesNote, linesLede, ...);
      the page escapes it, and `nike.com` in backticks is shown as code
    commit: the year as one commit message
-   quiz: [[question, [options], answer, where the answer is shown]]
+   quiz: [[question, [options], answer, reveal: a sentence that says the answer]]
    journal: [{month, dates, headline, entries: [text], note: [kind, text], tone?, stamp?: [title, line...]}];
      in entries and notes, [12 commits] is highlighted; tone is amber, lilac or sand (the default is orange)
    bars, [[label, count]]: weekdays, types, langs, repos, ci, models
@@ -366,9 +368,9 @@ let right = 0, answered = 0;
 if (D.quiz) $('quiz').innerHTML = D.quiz.map(([question, options], i) => `<div class="card" id="q${i}"><h3>${esc(question)}</h3><div class="opts">${options.map(o => `<button type="button" data-q="${i}">${esc(o)}</button>`).join('')}</div><div class="res"></div></div>`).join('');
 if (D.quiz) $('quiz').addEventListener('click', e => {
   const button = e.target.closest('button'); if (!button) return;
-  const [, , answer, where] = D.quiz[button.dataset.q], box = $('q' + button.dataset.q), ok = button.textContent === answer;
-  box.querySelectorAll('button').forEach(b => { b.disabled = true; b.classList.add(b.textContent === answer ? 'ok' : 'no'); });
-  box.querySelector('.res').textContent = (ok ? 'Right. ' : 'Not quite. ') + where;
+  const [, , answer, reveal] = D.quiz[button.dataset.q], box = $('q' + button.dataset.q), ok = button.textContent === answer;
+  box.querySelectorAll('button').forEach(b => { b.disabled = true; b.classList.add(b.textContent === answer ? 'ok' : b === button ? 'wrong' : 'no'); });
+  box.querySelector('.res').textContent = reveal;
   right += ok; answered++;
   const n = D.quiz.length;
   if (answered === n) $('score').textContent = `${right} of ${n}: ` + (right === n ? 'you know your own diff' : right >= n * 0.75 ? 'mostly reviewed' : right ? 'changes requested' : 'needs another review');
