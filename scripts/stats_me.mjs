@@ -62,7 +62,9 @@ if (commitDays.size) {
 stats.commits.longest_workday_streak = { workdays: best, ends: bestEnd };
 
 // MRs
-const merged = authored.filter(change => change.state === 'merged');
+// Merged inside the window: an MR merged after `until` counts as opened, not merged
+const isMergedInWindow = change => change.state === 'merged' && inWindow(change.merged);
+const merged = authored.filter(isMergedInWindow);
 const TEMPLATE_SYNC = /\bsync(?: updates)? (?:with|from) (?:[\w-]+ )?template\b/i; // "sync with node-service template"
 const syncs = merged.filter(change => TEMPLATE_SYNC.test(change.title));
 const commentCount = change => count(change.activity, entry => entry.kind === 'comment');
@@ -269,7 +271,7 @@ for (const ticket of jira) {
   const changes = authored.filter(change => ticketRegex.test(change.title) || ticketRegex.test(change.branch || ''));
   if (!changes.length) continue;
   const created = loc(ticket.created);
-  const mergedAt = changes.filter(change => change.merged).map(change => loc(change.merged));
+  const mergedAt = changes.filter(isMergedInWindow).map(change => loc(change.merged));
   lead.push([daysBetween(created, earliest(changes.map(change => loc(change.created)))),
     mergedAt.length ? daysBetween(created, latest(mergedAt)) : null, changes.length, ticket.key]);
 }

@@ -77,7 +77,8 @@ const promptCountByRepo = tally(typedSent, ({ entry }) => basename(entry.cwd || 
 const prompts = typed.map(([, prompt]) => prompt);
 const mergedCountByRepo = new Counter();
 if (existsSync('data/mine.json')) {
-  const mergedChanges = load('mine').authored.filter(change => change.state === 'merged' && inWindow(change.created));
+  const mergedChanges = load('mine').authored.filter(change => change.state === 'merged'
+    && inWindow(change.created) && inWindow(change.merged));
   mergedCountByRepo.addAll(mergedChanges.map(change => change.repo));
 }
 const promptsByMonth = Object.groupBy(typed, ([time]) => time.yearMonth);

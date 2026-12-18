@@ -325,3 +325,22 @@ test('stats_me lists lines added for every repo and every commit type', () => {
   assert.equal(stats.diff.added_by_repo.length, 7);
   assert.equal(stats.commits.types.length, 11);
 });
+
+test('an MR merged after the window is opened in the window, not merged in it', () => {
+  // until is 2026-12-13: data stops at the end of 12 December
+  const mergedLate = change('org/repo#1', { created: '2026-12-10T09:00:00Z', merged: '2026-12-13T09:00:00Z' });
+  const mergedInTime = change('org/repo#2', { created: '2026-12-10T09:00:00Z', merged: '2026-12-11T09:00:00Z' });
+  const folder = workFolder({
+    mine: { authored: [mergedLate, mergedInTime], reviewed: [], activity_times: [], diffs: {} },
+  });
+  mkdirSync(join(folder, '.claude/projects/repo'), { recursive: true });
+  writeFileSync(join(folder, '.claude/projects/repo/s1.jsonl'), JSON.stringify({
+    type: 'user', uuid: 'u1', timestamp: '2026-12-10T10:00:00Z', sessionId: 's1', cwd: '/work/repo',
+    message: { content: 'ship it' },
+  }));
+  runScripts(folder, ['stats_me', 'scan_agents']);
+
+  const me = readStats(folder, 'me');
+  assert.deepEqual([me.mrs.opened, me.mrs.merged, me.months['2026-12'].mrs_merged], [2, 1, 1]);
+  assert.deepEqual(readStats(folder, 'agents').prompts_per_merged_mr, [['repo', 1, 1, 1]]);
+});
